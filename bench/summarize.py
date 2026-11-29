@@ -86,5 +86,19 @@ for r in rows:
     w(f"| {r['variant']} | {r['run']} | {r['holds']} | {r['confirmed']} | {r['confirm_too_late']} | "
       f"{r['sold_twice']} | {r['lost_sales']} |")
 
+rows = load("m_rush.csv")
+w("\n## 5. The handout's scenario: 5,000 seats, 50,000 buyers (128 connections, up to 8 random seats per buyer)\n")
+w("| setting | variant | n | time (s) | buyers/s | requests/s | tickets issued | runs with an oversell | server fds/threads, idle → after |")
+w("|---|---|---:|---:|---:|---:|---:|---:|---|")
+g = defaultdict(list)
+for r in rows:
+    g[(r["setting"], r["variant"])].append(r)
+for (st_, v), rs in sorted(g.items(), key=lambda kv: (["natural", "window"].index(kv[0][0]), ["broken", "mutex", "cas"].index(kv[0][1]))):
+    bad = sum(1 for r in rs if r["result"] == "OVERSELL")
+    fds = sorted({f"{r['fds_before']}/{r['threads_before']} → {r['fds_after']}/{r['threads_after']}" for r in rs})
+    w(f"| {st_} | {v} | {len(rs)} | {ms([r['time_s'] for r in rs], '{:.3f}')} | "
+      f"{ms([r['buyers_per_s'] for r in rs])} | {ms([r['requests_per_s'] for r in rs])} | "
+      f"{ms([r['tickets'] for r in rs])} | {bad}/{len(rs)} | {', '.join(fds)} |")
+
 (ROOT / "report" / "tables.md").write_text("\n".join(out) + "\n")
 print("\n".join(out))

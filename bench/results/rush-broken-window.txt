@@ -1,0 +1,65 @@
+# 2026-11-29T07:12:02Z Linux 7.0.14-linuxkit nproc=4 build=bin/window/server-broken setting=window run=1
+# bin/rushgen -p 7404 -b 50000 -n 5000 -c 128
+OVERSELL seat 8: 2 buyers were told OK HELD, e.g. buyer 5639 and buyer 3885
+OVERSELL seat 11: 2 buyers were told OK HELD, e.g. buyer 5929 and buyer 1474
+OVERSELL seat 96: 2 buyers were told OK HELD, e.g. buyer 3367 and buyer 4269
+OVERSELL seat 97: 2 buyers were told OK HELD, e.g. buyer 1963 and buyer 66
+OVERSELL seat 265: 2 buyers were told OK HELD, e.g. buyer 5906 and buyer 4228
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.462 s buyers_per_s=108340 requests=375896 requests_per_s=814490
+tickets_issued=5018 server_sold=5000 buyers_without_ticket=44982
+oversold_seats=66 extra_grants=66 seats_sold_twice=18 server_double_grants=48 server_double_sales=18 gave_up=44934
+RESULT: OVERSELL
+exit=1
+# 2026-11-29T07:12:02Z Linux 7.0.14-linuxkit nproc=4 build=bin/window/server-broken setting=window run=2
+# bin/rushgen -p 7404 -b 50000 -n 5000 -c 128
+OVERSELL seat 22: 2 buyers were told OK HELD, e.g. buyer 6218 and buyer 7691
+OVERSELL seat 150: 2 buyers were told OK HELD, e.g. buyer 844 and buyer 1381
+OVERSELL seat 185: 2 buyers were told OK HELD, e.g. buyer 5475 and buyer 5385
+OVERSELL seat 316: 2 buyers were told OK HELD, e.g. buyer 4339 and buyer 3980
+OVERSELL seat 719: 2 buyers were told OK HELD, e.g. buyer 3008 and buyer 1992
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.444 s buyers_per_s=112600 requests=375999 requests_per_s=846752
+tickets_issued=5029 server_sold=5000 buyers_without_ticket=44971
+oversold_seats=72 extra_grants=72 seats_sold_twice=29 server_double_grants=43 server_double_sales=29 gave_up=44928
+RESULT: OVERSELL
+exit=1
+# 2026-11-29T07:12:03Z Linux 7.0.14-linuxkit nproc=4 build=bin/window/server-broken setting=window run=3
+# bin/rushgen -p 7404 -b 50000 -n 5000 -c 128
+OVERSELL seat 110: 2 buyers were told OK HELD, e.g. buyer 1838 and buyer 2037
+OVERSELL seat 358: 2 buyers were told OK HELD, e.g. buyer 420 and buyer 319
+OVERSELL seat 378: 2 buyers were told OK HELD, e.g. buyer 1694 and buyer 825
+OVERSELL seat 437: 2 buyers were told OK HELD, e.g. buyer 1527 and buyer 997
+OVERSELL seat 544: 2 buyers were told OK HELD, e.g. buyer 7188 and buyer 6794
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.449 s buyers_per_s=111468 requests=375789 requests_per_s=837771
+tickets_issued=5030 server_sold=5000 buyers_without_ticket=44970
+oversold_seats=86 extra_grants=87 seats_sold_twice=30 server_double_grants=57 server_double_sales=30 gave_up=44913
+RESULT: OVERSELL
+exit=1
+# 2026-11-29T07:12:04Z Linux 7.0.14-linuxkit nproc=4 build=bin/window/server-broken setting=window run=4
+# bin/rushgen -p 7404 -b 50000 -n 5000 -c 128
+OVERSELL seat 21: 2 buyers were told OK HELD, e.g. buyer 3752 and buyer 2096
+OVERSELL seat 54: 2 buyers were told OK HELD, e.g. buyer 2429 and buyer 1653
+OVERSELL seat 112: 2 buyers were told OK HELD, e.g. buyer 3560 and buyer 2717
+OVERSELL seat 141: 2 buyers were told OK HELD, e.g. buyer 8148 and buyer 7511
+OVERSELL seat 240: 2 buyers were told OK HELD, e.g. buyer 3833 and buyer 1973
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.450 s buyers_per_s=111013 requests=375783 requests_per_s=834337
+tickets_issued=5028 server_sold=5000 buyers_without_ticket=44972
+oversold_seats=90 extra_grants=90 seats_sold_twice=28 server_double_grants=62 server_double_sales=28 gave_up=44910
+RESULT: OVERSELL
+exit=1
+# 2026-11-29T07:12:04Z Linux 7.0.14-linuxkit nproc=4 build=bin/window/server-broken setting=window run=5
+# bin/rushgen -p 7404 -b 50000 -n 5000 -c 128
+OVERSELL seat 253: 2 buyers were told OK HELD, e.g. buyer 7677 and buyer 3819
+OVERSELL seat 307: 2 buyers were told OK HELD, e.g. buyer 9371 and buyer 4747
+OVERSELL seat 364: 2 buyers were told OK HELD, e.g. buyer 3120 and buyer 1765
+OVERSELL seat 442: 2 buyers were told OK HELD, e.g. buyer 4144 and buyer 1991
+OVERSELL seat 517: 2 buyers were told OK HELD, e.g. buyer 3434 and buyer 3600
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.457 s buyers_per_s=109379 requests=375868 requests_per_s=822238
+tickets_issued=5023 server_sold=5000 buyers_without_ticket=44977
+oversold_seats=80 extra_grants=80 seats_sold_twice=23 server_double_grants=57 server_double_sales=23 gave_up=44920
+RESULT: OVERSELL
+exit=1

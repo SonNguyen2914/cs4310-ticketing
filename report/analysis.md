@@ -5,9 +5,10 @@ Son Nguyen, Craig, Ashley. CS4310, Project 4 with the Project 7 deadlock extensi
 **Setup.** All numbers come from `bench/measure.sh` on a Docker Desktop Linux
 VM (kernel 7.0.14-linuxkit, aarch64) on an Apple M4 Mac mini, with the
 container pinned to 4 vCPUs that the server and load generator share. Each
-configuration ran 5 times; we give mean ± standard deviation, and the full
-tables are in `report/tables.md`. Every load generator starts its client
-threads together with a `pthread_barrier_t`.
+configuration ran 5 times; we give mean ± standard deviation. The captured
+failing output for every bug is in Appendix A and the full tables in
+Appendix B. Every load generator starts its client threads together with a
+`pthread_barrier_t`.
 
 ## 1. Oversell: the bug, the two fixes, and which we would ship
 
@@ -50,6 +51,14 @@ at 158–245 M because different seats are different words. With 4 hot seats
 CAS drops to 53–72 M, since all four 8-byte words share one 64-byte cache line
 that bounces between cores, but that is still 3–4× the mutex.
 
+**The handout's scenario** (5,000 seats, 50,000 buyers, `rushgen`): every
+build served all 50,000 buyers in 0.46 s, and mutex and CAS sold exactly 5,000
+tickets in all 20 runs. The broken build oversold in 0 of 5 natural runs but
+in 5 of 5 window runs, issuing up to 5,030 tickets. The window also shows what
+the network hides: with 100 µs of work per sale inside the global lock, the
+mutex took 1.76 s and missed the one-second rush, while CAS, whose work on
+different seats runs in parallel, stayed at 0.45 s.
+
 **We would ship CAS.** It is never slower here, it is far faster once the
 server is not network-bound, and a single global lock would become the
 bottleneck long before the handout's 5,000 seats and 50,000 buyers. It also
@@ -72,8 +81,8 @@ builds never failed, with or without the window.
 
 ## 3. Group reservations: deadlock, livelock, fixes
 
-With one mutex per seat, locking a group "in request order" deadlocked in the
-first round with no added delay. The server then used **0 CPU ticks over
+With one mutex per seat, locking a group "in request order" deadlocked within
+four rounds with no added delay. The server then used **0 CPU ticks over
 2 s**, and every connection thread slept in `futex_do_wait`. gdb shows the
 cycle: one thread had locked seats 6, 5, 2 and waited for 1, and another had
 locked 1, 4 and waited for 5. All four Coffman conditions hold. The M7

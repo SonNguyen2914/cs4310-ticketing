@@ -5,7 +5,7 @@
 #   make fixed      only the fixed server builds
 #   make window     the same servers with a RACE_WINDOW_US sleep at each race point
 #                   (demo aid, see src/race_window.h), into bin/window/
-#   make test       oversell, hold-timer and group tests against every build
+#   make test       oversell, hold-timer, group and 50,000-buyer tests against every build
 #   make clean
 #
 # Each bug has a broken build and one or more fixed builds. server.c, net.c,
@@ -32,7 +32,7 @@ WINDOW ?= 100
 
 BROKEN_SERVERS := $(addprefix $(BIN)/server-,broken holdrace deadlock livelock watchdog)
 FIXED_SERVERS  := $(addprefix $(BIN)/server-,mutex cas lockorder backoff)
-TOOLS          := $(BIN)/client $(BIN)/loadgen $(BIN)/holdgen $(BIN)/groupgen \
+TOOLS          := $(BIN)/client $(BIN)/loadgen $(BIN)/holdgen $(BIN)/groupgen $(BIN)/rushgen \
                   $(addprefix $(BIN)/seatbench-,broken mutex cas)
 
 .PHONY: all broken fixed tools servers window test clean
@@ -106,6 +106,8 @@ $(BIN)/holdgen:  loadgen/holdgen.c $(BUILD)/net.o $(HDRS) | $(BIN)
 	$(CC) $(CFLAGS) $< $(BUILD)/net.o -o $@ $(LDFLAGS)
 $(BIN)/groupgen: loadgen/groupgen.c $(BUILD)/net.o $(HDRS) | $(BIN)
 	$(CC) $(CFLAGS) $< $(BUILD)/net.o -o $@ $(LDFLAGS)
+$(BIN)/rushgen:  loadgen/rushgen.c $(BUILD)/net.o $(HDRS) | $(BIN)
+	$(CC) $(CFLAGS) $< $(BUILD)/net.o -o $@ $(LDFLAGS)
 # seat map micro-benchmark (no network), one binary per map
 $(BUILD)/seatbench.o: bench/seatbench.c $(HDRS) | $(BUILD)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -116,6 +118,7 @@ test: all window
 	bench/oversell_test.sh
 	bench/holdtimer_test.sh
 	bench/group_test.sh
+	bench/rush_test.sh
 
 clean:
 	rm -rf bin build

@@ -15,10 +15,22 @@ more fixed builds that pass the same test:
 | Livelock: trylock and retry with no backoff | M6 | `server-livelock` | `server-backoff` |
 | Deadlock detector (optional) | M7 | `server-watchdog` = `server-deadlock` + wait-for-graph watchdog | |
 
-The analysis is in [`report/analysis.md`](report/analysis.md) (two-page PDF:
-[`report/analysis.pdf`](report/analysis.pdf), rebuilt with
-`report/make_pdf.py`), and the measurement tables are in
-[`report/tables.md`](report/tables.md).
+The report is [`report/analysis.pdf`](report/analysis.pdf): the two-page
+analysis ([`report/analysis.md`](report/analysis.md)), Appendix A with the
+captured failing output of every bug ([`report/appendix.md`](report/appendix.md)),
+and Appendix B with the measurement tables ([`report/tables.md`](report/tables.md)).
+`report/make_pdf.py` rebuilds it.
+
+## Team
+
+The handout's proposed split, which the team can still change:
+
+| Member | Parts |
+|---|---|
+| Son Nguyen | server, seat map, oversell fixes (M1–M3) |
+| Craig | client, load generators, hold timer (M4) |
+| Ashley | group reservations, deadlock and livelock fixes (M5–M7), measurement scripts |
+| All three | bug demos and the analysis |
 
 ## Layout
 
@@ -38,11 +50,12 @@ fixed/          oversell-mutex/seatmap.c   one mutex around the seat map
                 oversell-cas/seatmap.c     one 64-bit atomic word per seat, every change is a CAS
                 lock-order/strategy.c      lock group seats in seat-number order
                 trylock-backoff/strategy.c trylock, release, random exponential backoff
-loadgen/        loadgen.c (oversell), holdgen.c (hold timer), groupgen.c (groups);
+loadgen/        loadgen.c (oversell), holdgen.c (hold timer), groupgen.c (groups),
+                rushgen.c (5,000 seats, 50,000 buyers);
                 all release their client threads together with a pthread_barrier_t
 bench/          *_test.sh pass/fail tests, deadlock_demo.sh, measure.sh, summarize.py,
                 seatbench.c (seat map without network), stuck_groups.gdb, results/
-report/         analysis.md + analysis.pdf (make_pdf.py), tables.md, NOTES.md
+report/         analysis.pdf = analysis.md + appendix.md + tables.md (make_pdf.py), NOTES.md
 docker/         Dockerfile for the Linux build environment
 linux           wrapper: run any command inside the Linux container
 ```
@@ -63,7 +76,7 @@ so gdb can attach:
 ./linux make window
 ```
 
-`make` builds all nine servers, `bin/client`, the three load generators and
+`make` builds all nine servers, `bin/client`, the four load generators and
 `bin/seatbench-{broken,mutex,cas}` with `-std=c11 -Wall -Wextra -pthread`, with
 zero warnings. `make broken` / `make fixed` build one side only. `make window`
 builds the same servers into `bin/window/` with a 100 µs sleep at each race
@@ -107,13 +120,14 @@ seat (`double_sales` goes up if a seat is confirmed twice).
 ./linux make test
 ```
 
-runs the three pass/fail tests below (each also runs alone), and writes every
+runs the four pass/fail tests below (each also runs alone), and writes every
 run's full output to `bench/results/`.
 
 | Script | What it does | Pass condition |
 |---|---|---|
 | `bench/oversell_test.sh` | `loadgen`: 32 clients, 4 seats, 5000 rounds; every round all clients pass a barrier and reserve seats 0..3 | mutex and CAS: 0 oversells, natural and window; broken must oversell in window |
 | `bench/holdtimer_test.sh` | `holdgen`: 16 clients, 16 seats, 20 ms holds, timer every 1 ms, clients confirm 19–22 ms after reserving | CAS, mutex, lock-order: no seat sold twice, no sold seat freed |
+| `bench/rush_test.sh` | `rushgen`: the handout's scenario, 50,000 buyers spread over 128 connections, 5,000 seats; each buyer tries up to 8 random seats and confirms the first one it gets; 5 runs per build | mutex and CAS: 0 oversells and exactly 5,000 tickets in every run, natural and window; broken must oversell in window; the server's open descriptors and thread count are back to their idle values after each run (no leaks) |
 | `bench/group_test.sh` | `groupgen`: 8 clients, groups of 4 from 8 seats, half list seats up and half down; a client that gets a group cancels it at once | lock-order, backoff, mutex, CAS finish every round with no oversell |
 
 `./linux bench/deadlock_demo.sh` captures the deadlock (load generator STUCK,
@@ -142,6 +156,18 @@ CONFIRM works (`bench/results/oversell-demo*.txt`):
     client 2: RESERVE 0 2 -> OK HELD 0 ; CONFIRM -> NOTHOLDER
     client 3: RESERVE 0 3 -> OK HELD 0 ; CONFIRM -> OK SOLD
     client 4: RESERVE 0 4 -> OK HELD 0 ; CONFIRM -> NOTHOLDER
+```
+
+**5,000 seats, 50,000 buyers** (`bench/results/rush-broken-window.txt`): all
+50,000 buyers are served in about 0.46 s, and the broken build issues more
+tickets than the hall has seats:
+
+```
+OVERSELL seat 8: 2 buyers were told OK HELD, e.g. buyer 5639 and buyer 3885
+...
+tickets_issued=5018 server_sold=5000 buyers_without_ticket=44982
+oversold_seats=66 extra_grants=66 seats_sold_twice=18 server_double_grants=48 server_double_sales=18 gave_up=44934
+RESULT: OVERSELL
 ```
 
 **Hold timer** (`bench/results/holdtimer-holdrace-window.txt`): clients were

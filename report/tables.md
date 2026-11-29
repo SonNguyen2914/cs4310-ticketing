@@ -76,3 +76,14 @@ Machine: `7.0.14-linuxkit|nproc=4` (Docker Desktop Linux VM on an Apple M4, cont
 | cas | 1 | 6059 | 968 | 5091 | 0 | 0 |
 | cas | 2 | 6143 | 1002 | 5141 | 0 | 0 |
 | cas | 3 | 6085 | 987 | 5098 | 0 | 0 |
+
+## 5. The handout's scenario: 5,000 seats, 50,000 buyers (128 connections, up to 8 random seats per buyer)
+
+| setting | variant | n | time (s) | buyers/s | requests/s | tickets issued | runs with an oversell | server fds/threads, idle → after |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| natural | broken | 5 | 0.457 ± 0.009 | 109512 ± 2215 | 823862 ± 16634 | 5000 ± 0 | 0/5 | 4/2 → 4/2 |
+| natural | mutex | 5 | 0.455 ± 0.009 | 109804 ± 2108 | 826197 ± 15972 | 5000 ± 0 | 0/5 | 4/2 → 4/2 |
+| natural | cas | 5 | 0.456 ± 0.004 | 109699 ± 988 | 825518 ± 7461 | 5000 ± 0 | 0/5 | 4/2 → 4/2 |
+| window | broken | 5 | 0.452 ± 0.007 | 110560 ± 1697 | 831118 ± 12791 | 5026 ± 5 | 5/5 | 4/2 → 4/2 |
+| window | mutex | 5 | 1.759 ± 0.015 | 28428 ± 247 | 213886 ± 1859 | 5000 ± 0 | 0/5 | 4/2 → 4/2 |
+| window | cas | 5 | 0.450 ± 0.006 | 111000 ± 1404 | 835249 ± 10655 | 5000 ± 0 | 0/5 | 4/2 → 4/2 |

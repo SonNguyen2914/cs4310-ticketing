@@ -20,4 +20,7 @@ tables: `report/tables.md`.
   with no backoff just shows more retries and still makes progress.
 - Hold timer race: without the window, the load-then-store gap is a few ns;
   with the 100 us window it is common.
-- The deadlock happens with no added delay within the first round.
+- The deadlock happens with no added delay within a few rounds (round 3 in
+  the captured run).
+- 50,000 buyers (rushgen): 0.46 s for every natural build; window mutex
+  1.76 s because the 100 us sleep is inside the one global lock.
