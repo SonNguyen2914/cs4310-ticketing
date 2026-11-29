@@ -3,34 +3,55 @@
 Team: Son Nguyen, Craig, Ashley.
 
 A TCP ticketing server where many clients reserve, confirm and cancel seats at
-the same time. Week 1 shows the classic oversell race (two clients told they
-hold the same seat) and two fixes. Later milestones add a 5-second hold timer
-and group-seat reservations that can deadlock (the Project 7 extension).
+the same time. Selling one seat twice is the failure. The project shows four
+concurrency bugs, each with a broken build that fails on camera and one or
+more fixed builds that pass the same test:
+
+| Bug | Milestone | Broken build | Fixed build(s) |
+|---|---|---|---|
+| Oversell (check-then-act on the seat map) | M2–M3 | `server-broken` | `server-mutex`, `server-cas` |
+| Hold timer releases a seat the client just bought | M4 | `server-holdrace` | `server-cas` (also `server-mutex`, `server-lockorder`) |
+| Deadlock: group reservations lock seats in request order | M5 | `server-deadlock` | `server-lockorder`, `server-backoff` (+ `server-mutex` = one global lock, `server-cas` = claim and roll back) |
+| Livelock: trylock and retry with no backoff | M6 | `server-livelock` | `server-backoff` |
+| Deadlock detector (optional) | M7 | `server-watchdog` = `server-deadlock` + wait-for-graph watchdog | |
+
+The analysis is in [`report/analysis.md`](report/analysis.md), and the
+measurement tables are in [`report/tables.md`](report/tables.md).
 
 ## Layout
 
 ```
-src/        server.c, client.c, net.c/.h (TCP + line reader), seatmap.h (interface),
-            race_window.h (optional demo delay, off by default)
-loadgen/    loadgen.c: N client threads, released together by a pthread_barrier_t
-broken/     broken/oversell/seatmap.c        unprotected check-then-act
-fixed/      fixed/oversell-mutex/seatmap.c   one mutex around the seat map
-            fixed/oversell-cas/seatmap.c     per-seat atomic compare-and-swap
-bench/      oversell_test.sh (pass/fail), repeat.sh (repeated runs -> CSV), results/
-report/     measurement notes and the analysis
-docker/     Dockerfile for the Linux build environment
-linux       wrapper: run any command inside the Linux container
+src/            server.c      TCP server: protocol, thread per connection, hold timer thread, audit
+                client.c      command-line client
+                net.c/.h      sockets, line reader, timeouts
+                seatmap.h     the interface every seat map implements
+                lockmap.c/.h  per-seat-mutex seat map for group reservations (+ strategy hook)
+                lockdebug.c   M7 wait-for graph + watchdog (only in server-watchdog)
+                race_window.h optional demo delay at each race point (off by default)
+broken/         oversell/seatmap.c     unprotected check-then-act
+                holdtimer/seatmap.c    CAS map whose timer does load-then-store
+                deadlock/strategy.c    lock group seats in request order
+                livelock/strategy.c    trylock, release, retry at once
+fixed/          oversell-mutex/seatmap.c   one mutex around the seat map
+                oversell-cas/seatmap.c     one 64-bit atomic word per seat, every change is a CAS
+                lock-order/strategy.c      lock group seats in seat-number order
+                trylock-backoff/strategy.c trylock, release, random exponential backoff
+loadgen/        loadgen.c (oversell), holdgen.c (hold timer), groupgen.c (groups);
+                all release their client threads together with a pthread_barrier_t
+bench/          *_test.sh pass/fail tests, deadlock_demo.sh, measure.sh, summarize.py,
+                seatbench.c (seat map without network), stuck_groups.gdb, results/
+report/         analysis.md, tables.md, NOTES.md
+docker/         Dockerfile for the Linux build environment
+linux           wrapper: run any command inside the Linux container
 ```
-
-The server, client and load generator are shared. Each server build links a
-different `seatmap.c`, so the broken and fixed builds differ only in the seat map.
 
 ## Building (Linux)
 
 Builds and measurements must run on Linux (macOS has no `pthread_barrier_t`).
 On a Linux machine just run `make`. From a Mac, use Docker Desktop and the
-`linux` wrapper, which builds a small Ubuntu 24.04 image the first time and pins
-the container to `CPUS` cores (default 4):
+`linux` wrapper. It builds a small Ubuntu 24.04 image (gcc, make, gdb) the
+first time, pins the container to `CPUS` cores (default 4), and allows ptrace
+so gdb can attach:
 
 ```bash
 ./linux make
@@ -40,22 +61,22 @@ the container to `CPUS` cores (default 4):
 ./linux make window
 ```
 
-`make` builds `bin/server-broken`, `bin/server-mutex`, `bin/server-cas`,
-`bin/client` and `bin/loadgen` with `-std=c11 -Wall -Wextra -pthread`, with zero
-warnings. `make broken` / `make fixed` build only one side. `make window`
-builds the same three servers into `bin/window/` with a 100 µs sleep at the
-race point (`make window WINDOW=50` to change it); see "Race window" below.
+`make` builds all nine servers, `bin/client`, the three load generators and
+`bin/seatbench-{broken,mutex,cas}` with `-std=c11 -Wall -Wextra -pthread`, with
+zero warnings. `make broken` / `make fixed` build one side only. `make window`
+builds the same servers into `bin/window/` with a 100 µs sleep at each race
+point (`make window WINDOW=50` to change it); see "Race window" below.
 
 ## Running
 
-Server (default port 5555, 5000 seats, thread-per-connection):
-
 ```bash
-./linux sh -c 'bin/server-cas -n 10 & sleep 0.2; bin/client RESERVE 3 7; bin/client CONFIRM 3 7; bin/client STATUS'
+./linux sh -c 'bin/server-cas -n 10 & sleep 0.2; bin/client RESERVE 3 7; bin/client CONFIRM 3 7; bin/client GROUP 8 1 2 4; bin/client STATUS'
 ```
 
-Options: `-p port`, `-n seats`, `-s` single-threaded (milestone 1: serve one
-connection to the end, then accept the next), `-v` print audit violations.
+Server options: `-p port` (5555), `-n seats` (5000), `-T hold_ms` (5000; 0 = holds
+never expire), `-P scan_ms` hold-timer period (100), `-s` single-threaded
+(milestone 1: serve one connection to the end, then accept the next), `-v` print
+audit violations.
 
 Protocol, one line per request and per reply:
 
@@ -64,65 +85,55 @@ Protocol, one line per request and per reply:
 | `RESERVE <seat> <client>` | `OK HELD <seat>` / `TAKEN <seat>` |
 | `CONFIRM <seat> <client>` | `OK SOLD <seat>` / `NOTHOLDER <seat>` |
 | `CANCEL <seat> <client>` | `OK FREE <seat>` / `NOTHOLDER <seat>` |
-| `STATUS` | `OK seats=N free=F held=H sold=S double_grants=D` |
+| `GROUP <client> <s1> <s2> ...` | `OK GROUP <n>` / `TAKEN GROUP` (2–16 distinct seats, all or none) |
+| `SEAT <seat>` | `OK SEAT <seat> FREE\|HELD\|SOLD <holder>` |
+| `STATUS` | `OK seats= free= held= sold= double_grants= double_sales= expired= retries=` |
 | `RESET` | `OK RESET` (admin: all seats free) |
 | `QUIT` | `BYE` |
 
 `client` sends one request given on the command line, or reads requests from
 stdin, one per line.
 
-The server also keeps its own audit, separate from the seat map under test: an
-atomic count per seat of live grants. A `RESERVE` that succeeds while the count
-is already 1 or more bumps `double_grants`.
+The server keeps its own audit, separate from the seat map under test and
+built from atomics: a live-grant count per seat (`double_grants` goes up if a
+reserve succeeds while someone already holds the seat) and a sale count per
+seat (`double_sales` goes up if a seat is confirmed twice).
 
-## Load test
+## Tests
 
 ```bash
-./linux bench/oversell_test.sh
+./linux make test
 ```
 
-`loadgen -c 32 -n 4 -r 5000 -N`: 32 client threads, each with its own
-connection. Each round, main resets the seats and all threads wait on a
-`pthread_barrier_t`; then they all send `RESERVE 0..3` in the same order. After
-a second barrier main counts, for each seat, how many clients got `OK HELD`. More
-than one is an oversell, and it is printed with the clients involved. Without
-`-N`, each client also `CONFIRM`s every seat it was told it holds. `-t FILE`
-writes every request and reply to FILE.
+runs the three pass/fail tests below (each also runs alone), and writes every
+run's full output to `bench/results/`.
 
-Result on our machine (`bench/results/`):
+| Script | What it does | Pass condition |
+|---|---|---|
+| `bench/oversell_test.sh` | `loadgen`: 32 clients, 4 seats, 5000 rounds; every round all clients pass a barrier and reserve seats 0..3 | mutex and CAS: 0 oversells, natural and window; broken must oversell in window |
+| `bench/holdtimer_test.sh` | `holdgen`: 16 clients, 16 seats, 20 ms holds, timer every 1 ms, clients confirm 19–22 ms after reserving | CAS, mutex, lock-order: no seat sold twice, no sold seat freed |
+| `bench/group_test.sh` | `groupgen`: 8 clients, groups of 4 from 8 seats, half list seats up and half down; a client that gets a group cancels it at once | lock-order, backoff, mutex, CAS finish every round with no oversell |
 
-```
-variant  setting  result         oversold
-broken   natural  OVERSELL       oversold_seats=7
-mutex    natural  no oversell    oversold_seats=0
-cas      natural  no oversell    oversold_seats=0
-broken   window   OVERSELL       oversold_seats=800
-mutex    window   no oversell    oversold_seats=0
-cas      window   no oversell    oversold_seats=0
-PASS: fixed builds never oversold
-```
+`./linux bench/deadlock_demo.sh` captures the deadlock (load generator STUCK,
+server CPU, per-thread kernel state, full gdb backtraces and a gdb summary of
+which seats each stuck thread holds and waits for), the watchdog's report,
+and the livelock vs. backoff comparison.
 
-The broken build oversells with **no added delay**: in `bench/results/repeat.csv`
-(5 runs each at 8, 32 and 128 clients, 4 seats, 5000 rounds) it oversold 1 to 7
-seats in 14 of 15 runs; mutex and CAS had 0 in all 30. For example
-(`bench/results/oversell-broken-natural.txt`):
+`./linux bench/measure.sh` then `python3 bench/summarize.py` produce the
+measurement CSVs and `report/tables.md`.
+
+## What the bugs look like
+
+**Oversell, no added delay** (`bench/results/oversell-broken-natural.txt`):
 
 ```
-OVERSELL round 8 seat 0: 2 clients were told they hold it
-    client 2: RESERVE 0 2 -> OK HELD 0
-    client 12: RESERVE 0 12 -> OK HELD 0
+OVERSELL round 262 seat 1: 2 clients were told they hold it
+    client 14: RESERVE 1 14 -> OK HELD 1
+    client 17: RESERVE 1 17 -> OK HELD 1
 ```
 
-### Race window
-
-In the natural run the gap between "seat is free" and "mark it held" is a few
-nanoseconds, so the race hits only about once per 2000 rounds. `make window`
-puts a sleep at that point in **all three** variants (inside the lock for the
-mutex build, between a plain load and the CAS for the CAS build), standing in
-for real work a server might do there. With the window, the broken build
-oversells every seat in every round, and both fixes still pass. A full
-transcript with 4 clients is in `bench/results/oversell-demo*.txt`: in round 0
-all four clients got `OK HELD 0`, and only the last writer's `CONFIRM` worked:
+With the window build every seat is oversold, and only the last writer's
+CONFIRM works (`bench/results/oversell-demo*.txt`):
 
 ```
     client 1: RESERVE 0 1 -> OK HELD 0 ; CONFIRM -> NOTHOLDER
@@ -131,40 +142,66 @@ all four clients got `OK HELD 0`, and only the last writer's `CONFIRM` worked:
     client 4: RESERVE 0 4 -> OK HELD 0 ; CONFIRM -> NOTHOLDER
 ```
 
-## The bug and the fixes
+**Hold timer** (`bench/results/holdtimer-holdrace-window.txt`): clients were
+told `OK SOLD`, and then the timer put the seat back on sale. Some seats were
+then sold a second time:
 
-**Broken** (`broken/oversell/seatmap.c`): `if (state == FREE) { holder = c;
-state = HELD; }` on plain ints. Two server threads can both read FREE before
-either writes HELD. (It is also a C11 data race, which is undefined behaviour;
-it is kept on purpose as the broken build.)
+```
+LOST SALE round 0 seat 0: told 'OK SOLD' to client(s) 9; seat now: FREE holder 0
+LOST SALE round 0 seat 11: told 'OK SOLD' to client(s) 3; seat now: FREE holder 0
+...
+holds=883 confirmed=433 confirm_too_late=450 timer_expired=534
+sold_twice=13 lost_sales=71 server_double_sales=13
+```
 
-**Fix 1, mutex** (`fixed/oversell-mutex/seatmap.c`): the check and the write
-happen inside one `pthread_mutex_t` critical section. Simple; every request
-for every seat goes through the same lock.
+**Deadlock, no added delay** (`bench/results/deadlock-*.txt`): all clients
+stop getting replies, the server uses 0 CPU and every connection thread sleeps
+in `futex_do_wait`. gdb shows the cycle:
 
-**Fix 2, CAS** (`fixed/oversell-cas/seatmap.c`): each seat is one
-`_Atomic unsigned` holding `(holder << 2) | state`. Reserve is a single
-`atomic_compare_exchange_strong` from FREE to `(client << 2) | HELD`; exactly one
-racing thread can win. Confirm and cancel are one CAS each from "held by me".
-A failed CAS is a real answer (someone else has the seat), so nothing loops or
-spins. The hold timer milestone will expire holds with the same CAS, so the
-timer and the client cannot both win.
+```
+group (request order): {6, 5, 2, 1}   locked so far: 3  -> waiting for seat 1
+group (request order): {1, 4, 5, 6}   locked so far: 2  -> waiting for seat 5
+```
+
+(the first thread holds 6, 5, 2 and waits for 1; the second holds 1, 4 and
+waits for 5). The watchdog build finds such cycles by itself:
+
+```
+WATCHDOG: deadlock, 2 threads in a cycle:
+  thread LWP 78 holds seat 5, waits for seat 2 (held by LWP 84)
+  thread LWP 84 holds seat 2, waits for seat 5 (held by LWP 78)
+```
+
+**Livelock** (`bench/results/livelock.txt`, window build): with no backoff the
+server uses 589 of a possible 800 CPU ticks in 2 s (4 vCPUs), the retry counter
+climbs by about 40 million per second, and no group request finishes. With
+backoff the same load finishes with 10.6 retries per group request and the
+server nearly idle (5 ticks).
+
+### Race window
+
+The races are real without help (oversell, deadlock), but some windows are
+only nanoseconds wide, so they show up rarely. `make window` puts a sleep at
+the same point in **every** build: between the check and the write
+(broken), inside the lock (mutex), between a plain load and the CAS (CAS),
+between the timer's check and its release (hold timer), and between taking
+one seat lock and the next (groups). It stands in for real work a server
+might do there. Fixed builds pass in both settings. The default build has no
+delay at all.
+
+## Busy-waiting
+
+No fixed build spins. The hold timer and the watchdog sleep in `nanosleep`
+between scans. CAS operations are never retried in a loop: a failed CAS
+means another thread changed the seat, which is the answer. The backoff
+strategy's retry loop sleeps a random, growing time between attempts (see the
+comment in `fixed/trylock-backoff/strategy.c`). The only spinning loop is in
+`broken/livelock/strategy.c`, which is the livelock bug being demonstrated.
 
 ## Machine
 
 | | |
 |---|---|
 | Host | Mac mini (Mac16,10), Apple M4: 4 performance + 6 efficiency cores, 16 GB RAM, macOS 27.0.1 |
-| Linux | Docker Desktop 29.9.2 VM, kernel 7.0.14-linuxkit (aarch64), Ubuntu 24.04, gcc 13.3.0 |
-| Cores used | container pinned to 4 cores (`--cpuset-cpus=0-3`, `nproc` = 4); server and loadgen share them |
-
-## Status
-
-Done (week 1, milestones 1–3): single-threaded server and client; thread-per-
-connection server with an unprotected seat map; barrier load generator that
-reproduces a real oversell; mutex and CAS fixes passing the same test.
-
-Next: 5-second hold timer (timer vs. client as one atomic step), group-seat
-reservations that deadlock, lock-ordering and trylock-with-backoff fixes
-(livelock first), optional wait-for-graph watchdog, fuller measurements and
-the two-page analysis.
+| Linux | Docker Desktop 29.9.2 VM (10 vCPUs, 8 GB), kernel 7.0.14-linuxkit (aarch64), Ubuntu 24.04, gcc 13.3.0, gdb 15.1 |
+| Cores used | container pinned to 4 vCPUs (`--cpuset-cpus=0-3`, `nproc` = 4); server and load generator share them. The VM does not tie vCPUs to performance or efficiency cores. |

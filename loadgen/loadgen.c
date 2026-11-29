@@ -29,7 +29,7 @@
 #include "net.h"
 
 #define MAX_CLIENTS 256
-#define MAX_SEATS_LG 4096
+#define MAX_SEATS_LG 8192
 #define MAX_EXAMPLES 5
 
 enum reply_kind { R_NONE = 0, R_HELD, R_TAKEN, R_OTHER };

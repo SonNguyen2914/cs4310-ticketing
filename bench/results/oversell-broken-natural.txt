@@ -1,20 +1,20 @@
-# 2026-11-29T05:00:39Z Linux 7.0.14-linuxkit nproc=4 build=bin/server-broken setting=natural
+# 2026-11-29T05:11:47Z Linux 7.0.14-linuxkit nproc=4 build=bin/server-broken setting=natural
 # bin/loadgen -p 7101 -c 32 -n 4 -r 5000 -N
-OVERSELL round 1060 seat 1: 2 clients were told they hold it
-    client 8: RESERVE 1 8 -> OK HELD 1 ; CONFIRM -> (not sent)
+OVERSELL round 262 seat 1: 2 clients were told they hold it
+    client 14: RESERVE 1 14 -> OK HELD 1 ; CONFIRM -> (not sent)
+    client 17: RESERVE 1 17 -> OK HELD 1 ; CONFIRM -> (not sent)
+OVERSELL round 1169 seat 1: 2 clients were told they hold it
+    client 23: RESERVE 1 23 -> OK HELD 1 ; CONFIRM -> (not sent)
+    client 30: RESERVE 1 30 -> OK HELD 1 ; CONFIRM -> (not sent)
+OVERSELL round 2191 seat 1: 2 clients were told they hold it
+    client 10: RESERVE 1 10 -> OK HELD 1 ; CONFIRM -> (not sent)
     client 13: RESERVE 1 13 -> OK HELD 1 ; CONFIRM -> (not sent)
-OVERSELL round 2016 seat 1: 2 clients were told they hold it
-    client 5: RESERVE 1 5 -> OK HELD 1 ; CONFIRM -> (not sent)
-    client 9: RESERVE 1 9 -> OK HELD 1 ; CONFIRM -> (not sent)
-OVERSELL round 3582 seat 1: 2 clients were told they hold it
-    client 19: RESERVE 1 19 -> OK HELD 1 ; CONFIRM -> (not sent)
-    client 27: RESERVE 1 27 -> OK HELD 1 ; CONFIRM -> (not sent)
-OVERSELL round 4549 seat 3: 2 clients were told they hold it
-    client 18: RESERVE 3 18 -> OK HELD 3 ; CONFIRM -> (not sent)
-    client 30: RESERVE 3 30 -> OK HELD 3 ; CONFIRM -> (not sent)
+OVERSELL round 4848 seat 1: 2 clients were told they hold it
+    client 12: RESERVE 1 12 -> OK HELD 1 ; CONFIRM -> (not sent)
+    client 31: RESERVE 1 31 -> OK HELD 1 ; CONFIRM -> (not sent)
 clients=32 seats=4 rounds=5000 reserve_attempts=640000 grants=20004 (expected 20000)
 oversold_seats=4 extra_grants=4 rounds_with_oversell=4 seats_confirmed_twice=0 server_double_grants=4
 oversells_per_10k_attempts=0.06
-time=1.525 s reserve_ops_per_s=419663 mean_reserve_latency_us=41.9
+time=1.580 s reserve_ops_per_s=405049 mean_reserve_latency_us=43.2
 RESULT: OVERSELL
 exit=1
