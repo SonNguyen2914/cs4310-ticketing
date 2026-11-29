@@ -15,8 +15,10 @@ more fixed builds that pass the same test:
 | Livelock: trylock and retry with no backoff | M6 | `server-livelock` | `server-backoff` |
 | Deadlock detector (optional) | M7 | `server-watchdog` = `server-deadlock` + wait-for-graph watchdog | |
 
-The analysis is in [`report/analysis.md`](report/analysis.md), and the
-measurement tables are in [`report/tables.md`](report/tables.md).
+The analysis is in [`report/analysis.md`](report/analysis.md) (two-page PDF:
+[`report/analysis.pdf`](report/analysis.pdf), rebuilt with
+`report/make_pdf.py`), and the measurement tables are in
+[`report/tables.md`](report/tables.md).
 
 ## Layout
 
@@ -40,7 +42,7 @@ loadgen/        loadgen.c (oversell), holdgen.c (hold timer), groupgen.c (groups
                 all release their client threads together with a pthread_barrier_t
 bench/          *_test.sh pass/fail tests, deadlock_demo.sh, measure.sh, summarize.py,
                 seatbench.c (seat map without network), stuck_groups.gdb, results/
-report/         analysis.md, tables.md, NOTES.md
+report/         analysis.md + analysis.pdf (make_pdf.py), tables.md, NOTES.md
 docker/         Dockerfile for the Linux build environment
 linux           wrapper: run any command inside the Linux container
 ```
