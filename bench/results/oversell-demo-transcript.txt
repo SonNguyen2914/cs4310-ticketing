@@ -1,0 +1,86 @@
+round 0 client 2: RESERVE 0 2 -> OK HELD 0
+round 0 client 1: RESERVE 0 1 -> OK HELD 0
+round 0 client 4: RESERVE 0 4 -> OK HELD 0
+round 0 client 3: RESERVE 0 3 -> OK HELD 0
+round 0 client 1: RESERVE 1 1 -> OK HELD 1
+round 0 client 2: RESERVE 1 2 -> OK HELD 1
+round 0 client 4: RESERVE 1 4 -> OK HELD 1
+round 0 client 1: RESERVE 2 1 -> OK HELD 2
+round 0 client 3: RESERVE 1 3 -> OK HELD 1
+round 0 client 3: RESERVE 2 3 -> TAKEN 2
+round 0 client 2: RESERVE 2 2 -> OK HELD 2
+round 0 client 4: RESERVE 2 4 -> OK HELD 2
+round 0 client 1: RESERVE 3 1 -> OK HELD 3
+round 0 client 4: RESERVE 3 4 -> TAKEN 3
+round 0 client 1: CONFIRM 0 1 -> NOTHOLDER 0
+round 0 client 1: CONFIRM 1 1 -> NOTHOLDER 1
+round 0 client 1: CONFIRM 2 1 -> NOTHOLDER 2
+round 0 client 4: CONFIRM 0 4 -> NOTHOLDER 0
+round 0 client 1: CONFIRM 3 1 -> NOTHOLDER 3
+round 0 client 3: RESERVE 3 3 -> OK HELD 3
+round 0 client 4: CONFIRM 1 4 -> NOTHOLDER 1
+round 0 client 3: CONFIRM 0 3 -> OK SOLD 0
+round 0 client 3: CONFIRM 1 3 -> OK SOLD 1
+round 0 client 4: CONFIRM 2 4 -> OK SOLD 2
+round 0 client 2: RESERVE 3 2 -> OK HELD 3
+round 0 client 3: CONFIRM 3 3 -> NOTHOLDER 3
+round 0 client 2: CONFIRM 0 2 -> NOTHOLDER 0
+round 0 client 2: CONFIRM 1 2 -> NOTHOLDER 1
+round 0 client 2: CONFIRM 2 2 -> NOTHOLDER 2
+round 0 client 2: CONFIRM 3 2 -> OK SOLD 3
+round 1 client 2: RESERVE 0 2 -> OK HELD 0
+round 1 client 3: RESERVE 0 3 -> OK HELD 0
+round 1 client 2: RESERVE 1 2 -> OK HELD 1
+round 1 client 4: RESERVE 0 4 -> OK HELD 0
+round 1 client 4: RESERVE 1 4 -> TAKEN 1
+round 1 client 1: RESERVE 0 1 -> OK HELD 0
+round 1 client 1: RESERVE 1 1 -> TAKEN 1
+round 1 client 3: RESERVE 1 3 -> OK HELD 1
+round 1 client 2: RESERVE 2 2 -> OK HELD 2
+round 1 client 3: RESERVE 2 3 -> TAKEN 2
+round 1 client 4: RESERVE 2 4 -> OK HELD 2
+round 1 client 2: RESERVE 3 2 -> OK HELD 3
+round 1 client 2: CONFIRM 0 2 -> NOTHOLDER 0
+round 1 client 1: RESERVE 2 1 -> OK HELD 2
+round 1 client 2: CONFIRM 1 2 -> NOTHOLDER 1
+round 1 client 2: CONFIRM 2 2 -> NOTHOLDER 2
+round 1 client 1: RESERVE 3 1 -> TAKEN 3
+round 1 client 2: CONFIRM 3 2 -> NOTHOLDER 3
+round 1 client 1: CONFIRM 0 1 -> OK SOLD 0
+round 1 client 1: CONFIRM 2 1 -> OK SOLD 2
+round 1 client 3: RESERVE 3 3 -> OK HELD 3
+round 1 client 3: CONFIRM 0 3 -> NOTHOLDER 0
+round 1 client 4: RESERVE 3 4 -> OK HELD 3
+round 1 client 3: CONFIRM 1 3 -> OK SOLD 1
+round 1 client 4: CONFIRM 0 4 -> NOTHOLDER 0
+round 1 client 3: CONFIRM 3 3 -> NOTHOLDER 3
+round 1 client 4: CONFIRM 2 4 -> NOTHOLDER 2
+round 1 client 4: CONFIRM 3 4 -> OK SOLD 3
+round 2 client 2: RESERVE 0 2 -> OK HELD 0
+round 2 client 3: RESERVE 0 3 -> OK HELD 0
+round 2 client 1: RESERVE 0 1 -> OK HELD 0
+round 2 client 2: RESERVE 1 2 -> OK HELD 1
+round 2 client 1: RESERVE 1 1 -> TAKEN 1
+round 2 client 4: RESERVE 0 4 -> OK HELD 0
+round 2 client 4: RESERVE 1 4 -> TAKEN 1
+round 2 client 3: RESERVE 1 3 -> OK HELD 1
+round 2 client 1: RESERVE 2 1 -> OK HELD 2
+round 2 client 2: RESERVE 2 2 -> OK HELD 2
+round 2 client 4: RESERVE 2 4 -> OK HELD 2
+round 2 client 1: RESERVE 3 1 -> OK HELD 3
+round 2 client 1: CONFIRM 0 1 -> NOTHOLDER 0
+round 2 client 4: RESERVE 3 4 -> TAKEN 3
+round 2 client 1: CONFIRM 2 1 -> NOTHOLDER 2
+round 2 client 4: CONFIRM 0 4 -> OK SOLD 0
+round 2 client 3: RESERVE 2 3 -> OK HELD 2
+round 2 client 4: CONFIRM 2 4 -> NOTHOLDER 2
+round 2 client 3: RESERVE 3 3 -> TAKEN 3
+round 2 client 3: CONFIRM 0 3 -> NOTHOLDER 0
+round 2 client 1: CONFIRM 3 1 -> NOTHOLDER 3
+round 2 client 3: CONFIRM 1 3 -> OK SOLD 1
+round 2 client 3: CONFIRM 2 3 -> OK SOLD 2
+round 2 client 2: RESERVE 3 2 -> OK HELD 3
+round 2 client 2: CONFIRM 0 2 -> NOTHOLDER 0
+round 2 client 2: CONFIRM 1 2 -> NOTHOLDER 1
+round 2 client 2: CONFIRM 2 2 -> NOTHOLDER 2
+round 2 client 2: CONFIRM 3 2 -> OK SOLD 3

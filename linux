@@ -1,0 +1,17 @@
+#!/bin/sh
+# Run a command inside the Linux container with this repo mounted at /work.
+#   ./linux make
+#   ./linux bench/oversell_test.sh
+#   ./linux            (interactive shell)
+# CPUS (default 4) pins the container to cores 0..CPUS-1 (nproc shows it).
+set -e
+IMAGE=cs4310-ticketing-linux
+CPUS=${CPUS:-4}
+cd "$(dirname "$0")"
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    docker build -q -t "$IMAGE" docker/ >/dev/null
+fi
+if [ $# -eq 0 ]; then set -- bash; fi
+TTY=""
+if [ -t 0 ] && [ -t 1 ]; then TTY="-it"; fi
+exec docker run --rm $TTY --cpuset-cpus="0-$((CPUS-1))" -e CPUS="$CPUS" -v "$PWD":/work -w /work "$IMAGE" "$@"

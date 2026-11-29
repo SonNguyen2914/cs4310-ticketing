@@ -1,0 +1,7 @@
+# 2026-11-29T04:19:34Z Linux 7.0.14-linuxkit nproc=4 build=bin/server-mutex setting=natural
+# bin/loadgen -p 7102 -c 32 -n 4 -r 5000 -N
+clients=32 seats=4 rounds=5000 reserve_attempts=640000 grants=20000 (expected 20000)
+oversold_seats=0 extra_grants=0 rounds_with_oversell=0 seats_confirmed_twice=0 server_double_grants=0
+time=1.531 s reserve_ops_per_s=418075 mean_reserve_latency_us=42.4
+RESULT: no oversell
+exit=0
