@@ -1,0 +1,414 @@
+## load: oversell   server: bin/tsan/server-broken -n 64
+OVERSELL round 0 seat 0: 2 clients were told they hold it
+    client 1: RESERVE 0 1 -> OK HELD 0 ; CONFIRM -> NOTHOLDER
+    client 2: RESERVE 0 2 -> OK HELD 0 ; CONFIRM -> OK SOLD
+OVERSELL round 19 seat 0: 2 clients were told they hold it
+    client 4: RESERVE 0 4 -> OK HELD 0 ; CONFIRM -> OK SOLD
+    client 8: RESERVE 0 8 -> OK HELD 0 ; CONFIRM -> NOTHOLDER
+OVERSELL round 31 seat 0: 2 clients were told they hold it
+    client 3: RESERVE 0 3 -> OK HELD 0 ; CONFIRM -> NOTHOLDER
+    client 7: RESERVE 0 7 -> OK HELD 0 ; CONFIRM -> OK SOLD
+OVERSELL round 56 seat 0: 2 clients were told they hold it
+    client 3: RESERVE 0 3 -> OK HELD 0 ; CONFIRM -> NOTHOLDER
+    client 6: RESERVE 0 6 -> OK HELD 0 ; CONFIRM -> OK SOLD
+OVERSELL round 71 seat 3: 3 clients were told they hold it
+    client 2: RESERVE 3 2 -> OK HELD 3 ; CONFIRM -> NOTHOLDER
+    client 3: RESERVE 3 3 -> OK HELD 3 ; CONFIRM -> OK SOLD
+    client 6: RESERVE 3 6 -> OK HELD 3 ; CONFIRM -> OK SOLD
+clients=8 seats=4 rounds=300 reserve_attempts=9600 grants=1229 (expected 1200)
+oversold_seats=19 extra_grants=29 rounds_with_oversell=18 seats_confirmed_twice=4 server_double_grants=26
+oversells_per_10k_attempts=30.21
+time=0.097 s reserve_ops_per_s=99379 mean_reserve_latency_us=33.9
+RESULT: OVERSELL
+load exit=1
+==================
+WARNING: ThreadSanitizer: data race (pid=19)
+  Write of size 4 at 0xaaaabf440058 by thread T2:
+    #0 seatmap_reset broken/oversell/seatmap.c:112 (server-broken+0x2f18) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:233 (server-broken+0x1f24) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1f24)
+
+  Previous read of size 4 at 0xaaaabf440058 by thread T1:
+    #0 seatmap_expire broken/oversell/seatmap.c:90 (server-broken+0x2d90) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 timer_thread src/server.c:276 (server-broken+0x166c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Location is global 'seats' of size 98304 at 0xaaaabf440058 (server-broken+0x30058)
+
+  Thread T2 (tid=32, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T1 (tid=22, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:326 (server-broken+0x227c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:112 in seatmap_reset
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=19)
+  Write of size 4 at 0xaaaabf44005c by thread T4:
+    #0 seat_reserve broken/oversell/seatmap.c:43 (server-broken+0x292c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:162 (server-broken+0x19c4) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x19c4)
+
+  Previous write of size 4 at 0xaaaabf44005c by thread T3:
+    #0 seat_reserve broken/oversell/seatmap.c:43 (server-broken+0x292c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:162 (server-broken+0x19c4) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x19c4)
+
+  Location is global 'seats' of size 98304 at 0xaaaabf440058 (server-broken+0x3005c)
+
+  Thread T4 (tid=34, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T3 (tid=33, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:43 in seat_reserve
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=19)
+  Write of size 4 at 0xaaaabf440060 by thread T4:
+    #0 seat_reserve broken/oversell/seatmap.c:44 (server-broken+0x2950) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:162 (server-broken+0x19c4) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x19c4)
+
+  Previous write of size 4 at 0xaaaabf440060 by thread T3:
+    #0 seat_reserve broken/oversell/seatmap.c:44 (server-broken+0x2950) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:162 (server-broken+0x19c4) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x19c4)
+
+  Location is global 'seats' of size 98304 at 0xaaaabf440058 (server-broken+0x30060)
+
+  Thread T4 (tid=34, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T3 (tid=33, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:44 in seat_reserve
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=19)
+  Read of size 4 at 0xaaaabf440070 by thread T10:
+    #0 seat_reserve broken/oversell/seatmap.c:39 (server-broken+0x2908) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:162 (server-broken+0x19c4) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x19c4)
+
+  Previous write of size 4 at 0xaaaabf440070 by thread T4:
+    #0 seat_confirm broken/oversell/seatmap.c:55 (server-broken+0x2a44) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:179 (server-broken+0x1a88) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1a88)
+
+  Location is global 'seats' of size 98304 at 0xaaaabf440058 (server-broken+0x30070)
+
+  Thread T10 (tid=40, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T4 (tid=34, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:39 in seat_reserve
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=19)
+  Read of size 4 at 0xaaaabf440070 by thread T3:
+    #0 seat_reserve broken/oversell/seatmap.c:39 (server-broken+0x2908) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:162 (server-broken+0x19c4) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x19c4)
+
+  Previous write of size 4 at 0xaaaabf440070 by thread T9:
+    #0 seat_reserve broken/oversell/seatmap.c:45 (server-broken+0x295c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:162 (server-broken+0x19c4) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x19c4)
+
+  Location is global 'seats' of size 98304 at 0xaaaabf440058 (server-broken+0x30070)
+
+  Thread T3 (tid=33, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T9 (tid=39, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:39 in seat_reserve
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=19)
+  Write of size 4 at 0xaaaabf440058 by thread T9:
+    #0 seat_reserve broken/oversell/seatmap.c:45 (server-broken+0x295c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:162 (server-broken+0x19c4) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x19c4)
+
+  Previous write of size 4 at 0xaaaabf440058 by thread T5:
+    #0 seat_reserve broken/oversell/seatmap.c:45 (server-broken+0x295c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:162 (server-broken+0x19c4) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x19c4)
+
+  Location is global 'seats' of size 98304 at 0xaaaabf440058 (server-broken+0x30058)
+
+  Thread T9 (tid=39, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T5 (tid=35, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:45 in seat_reserve
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=19)
+  Write of size 4 at 0xaaaabf44007c by thread T5:
+    #0 seat_reserve broken/oversell/seatmap.c:45 (server-broken+0x295c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:162 (server-broken+0x19c4) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x19c4)
+
+  Previous write of size 4 at 0xaaaabf44007c by thread T8:
+    #0 seat_confirm broken/oversell/seatmap.c:55 (server-broken+0x2a44) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:179 (server-broken+0x1a88) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1a88)
+
+  Location is global 'seats' of size 98304 at 0xaaaabf440058 (server-broken+0x3007c)
+
+  Thread T5 (tid=35, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T8 (tid=38, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:45 in seat_reserve
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=19)
+  Read of size 4 at 0xaaaabf440070 by thread T1:
+    #0 seatmap_expire broken/oversell/seatmap.c:90 (server-broken+0x2d90) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 timer_thread src/server.c:276 (server-broken+0x166c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Previous write of size 4 at 0xaaaabf440070 by thread T4:
+    #0 seat_confirm broken/oversell/seatmap.c:55 (server-broken+0x2a44) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:179 (server-broken+0x1a88) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1a88)
+
+  As if synchronized via sleep:
+    #0 nanosleep ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:397 (libtsan.so.2+0x5bba8) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 timer_thread src/server.c:275 (server-broken+0x1660) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Location is global 'seats' of size 98304 at 0xaaaabf440058 (server-broken+0x30070)
+
+  Thread T1 (tid=22, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:326 (server-broken+0x227c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T4 (tid=34, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:90 in seatmap_expire
+==================
+## load: groups   server: bin/tsan/server-broken -n 64
+clients=8 pool=8 group=4 rounds=20 order=even up, odd down
+group_requests=1600 groups_ok=203 lock_retries=0 retries_per_group=0.00 double_grants=96
+time=0.031 s group_requests_per_s=51233 groups_ok_per_s=6500
+RESULT: OVERSELL
+load exit=1
+==================
+WARNING: ThreadSanitizer: data race (pid=42)
+  Write of size 4 at 0xaaaac49e0058 by thread T2:
+    #0 seatmap_reset broken/oversell/seatmap.c:112 (server-broken+0x2f18) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:233 (server-broken+0x1f24) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1f24)
+
+  Previous read of size 4 at 0xaaaac49e0058 by thread T1:
+    #0 seatmap_expire broken/oversell/seatmap.c:90 (server-broken+0x2d90) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 timer_thread src/server.c:276 (server-broken+0x166c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Location is global 'seats' of size 98304 at 0xaaaac49e0058 (server-broken+0x30058)
+
+  Thread T2 (tid=55, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T1 (tid=45, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:326 (server-broken+0x227c) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:112 in seatmap_reset
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=42)
+  Write of size 4 at 0xaaaac49e00b0 by thread T6:
+    #0 seat_reserve_group broken/oversell/seatmap.c:77 (server-broken+0x2c54) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:201 (server-broken+0x1d04) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1d04)
+
+  Previous write of size 4 at 0xaaaac49e00b0 by thread T7:
+    #0 seat_cancel broken/oversell/seatmap.c:65 (server-broken+0x2b38) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:179 (server-broken+0x1938) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1938)
+
+  Location is global 'seats' of size 98304 at 0xaaaac49e0058 (server-broken+0x300b0)
+
+  Thread T6 (tid=59, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T7 (tid=60, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:77 in seat_reserve_group
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=42)
+  Write of size 4 at 0xaaaac49e00ac by thread T6:
+    #0 seat_reserve_group broken/oversell/seatmap.c:79 (server-broken+0x2ca8) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:201 (server-broken+0x1d04) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1d04)
+
+  Previous write of size 4 at 0xaaaac49e00ac by thread T7:
+    #0 seat_cancel broken/oversell/seatmap.c:66 (server-broken+0x2b48) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:179 (server-broken+0x1938) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1938)
+
+  Location is global 'seats' of size 98304 at 0xaaaac49e0058 (server-broken+0x300ac)
+
+  Thread T6 (tid=59, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T7 (tid=60, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:79 in seat_reserve_group
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=42)
+  Read of size 4 at 0xaaaac49e0064 by thread T8:
+    #0 seat_reserve_group broken/oversell/seatmap.c:73 (server-broken+0x2bf8) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:201 (server-broken+0x1d04) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1d04)
+
+  Previous write of size 4 at 0xaaaac49e0064 by thread T6:
+    #0 seat_reserve_group broken/oversell/seatmap.c:79 (server-broken+0x2ca8) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:201 (server-broken+0x1d04) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1d04)
+
+  Location is global 'seats' of size 98304 at 0xaaaac49e0058 (server-broken+0x30064)
+
+  Thread T8 (tid=61, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T6 (tid=59, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:73 in seat_reserve_group
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=42)
+  Read of size 4 at 0xaaaac49e007c by thread T5:
+    #0 seat_reserve_group broken/oversell/seatmap.c:73 (server-broken+0x2bf8) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:201 (server-broken+0x1d04) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1d04)
+
+  Previous write of size 4 at 0xaaaac49e007c by thread T3:
+    #0 seat_cancel broken/oversell/seatmap.c:66 (server-broken+0x2b48) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:179 (server-broken+0x1938) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1938)
+
+  Location is global 'seats' of size 98304 at 0xaaaac49e0058 (server-broken+0x3007c)
+
+  Thread T5 (tid=58, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T3 (tid=56, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:73 in seat_reserve_group
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=42)
+  Write of size 4 at 0xaaaac49e0098 by thread T4:
+    #0 seat_reserve_group broken/oversell/seatmap.c:77 (server-broken+0x2c54) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:201 (server-broken+0x1d04) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1d04)
+
+  Previous write of size 4 at 0xaaaac49e0098 by thread T9:
+    #0 seat_reserve_group broken/oversell/seatmap.c:77 (server-broken+0x2c54) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:201 (server-broken+0x1d04) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1d04)
+
+  Location is global 'seats' of size 98304 at 0xaaaac49e0058 (server-broken+0x30098)
+
+  Thread T4 (tid=57, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T9 (tid=62, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:77 in seat_reserve_group
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=42)
+  Write of size 4 at 0xaaaac49e0078 by thread T5:
+    #0 seat_reserve_group broken/oversell/seatmap.c:78 (server-broken+0x2c80) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:201 (server-broken+0x1d04) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1d04)
+
+  Previous write of size 4 at 0xaaaac49e0078 by thread T8:
+    #0 seat_reserve_group broken/oversell/seatmap.c:78 (server-broken+0x2c80) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:201 (server-broken+0x1d04) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1d04)
+
+  Location is global 'seats' of size 98304 at 0xaaaac49e0058 (server-broken+0x30078)
+
+  Thread T5 (tid=58, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T8 (tid=61, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:78 in seat_reserve_group
+==================
+==================
+WARNING: ThreadSanitizer: data race (pid=42)
+  Write of size 4 at 0xaaaac49e007c by thread T9:
+    #0 seat_reserve_group broken/oversell/seatmap.c:79 (server-broken+0x2ca8) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:201 (server-broken+0x1d04) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1d04)
+
+  Previous write of size 4 at 0xaaaac49e007c by thread T6:
+    #0 seat_reserve_group broken/oversell/seatmap.c:79 (server-broken+0x2ca8) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #1 handle_line src/server.c:201 (server-broken+0x1d04) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+    #2 serve_connection src/server.c:253 (server-broken+0x1d04)
+
+  Location is global 'seats' of size 98304 at 0xaaaac49e0058 (server-broken+0x3007c)
+
+  Thread T9 (tid=62, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+  Thread T6 (tid=59, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-broken+0x2314) (BuildId: 2a98f29d3721a9e241f51bd9412f03fdfd8320c8)
+
+SUMMARY: ThreadSanitizer: data race broken/oversell/seatmap.c:79 in seat_reserve_group
+==================

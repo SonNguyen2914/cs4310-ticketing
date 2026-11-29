@@ -1,7 +1,7 @@
 machine,variant,run,rounds,holds,confirmed,confirm_too_late,sold_twice,lost_sales,server_double_sales
-7.0.14-linuxkit|nproc=4,holdrace,1,200,5949,1072,4877,0,0,0
-7.0.14-linuxkit|nproc=4,holdrace,2,200,6101,979,5122,0,1,0
-7.0.14-linuxkit|nproc=4,holdrace,3,200,6030,1051,4979,0,0,0
-7.0.14-linuxkit|nproc=4,cas,1,200,6059,968,5091,0,0,0
-7.0.14-linuxkit|nproc=4,cas,2,200,6143,1002,5141,0,0,0
-7.0.14-linuxkit|nproc=4,cas,3,200,6085,987,5098,0,0,0
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,holdrace,1,200,7300,202,7098,0,0,0
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,holdrace,2,200,7187,290,6897,0,0,0
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,holdrace,3,200,7148,305,6843,0,0,0
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,cas,1,200,7105,277,6828,0,0,0
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,cas,2,200,7191,244,6947,0,0,0
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,cas,3,200,7119,267,6852,0,0,0

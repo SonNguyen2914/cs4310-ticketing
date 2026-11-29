@@ -9,7 +9,8 @@
 # their idle values after all clients disconnect (no leaked fds or threads).
 # The broken build is expected to oversell in the window build.
 # Full output: bench/results/rush-<variant>-<setting>.txt; one CSV line per
-# run: bench/results/m_rush.csv.
+# run: bench/results/rush-test.csv. bench/measure.sh reuses this script with
+# CSV, PREFIX and core pinning (SRV, CLI = "taskset -c ...") set.
 set -u
 cd "$(dirname "$0")/.."
 OUT=bench/results
@@ -19,7 +20,10 @@ REPS=${REPS:-5}
 BUYERS=${BUYERS:-50000}
 SEATS=${SEATS:-5000}
 CONNS=${CONNS:-128}
-CSV=$OUT/m_rush.csv
+CSV=${CSV:-$OUT/rush-test.csv}
+PREFIX=${PREFIX:-rush}
+SRV=${SRV:-}
+CLI=${CLI:-}
 echo "variant,setting,run,time_s,buyers_per_s,requests_per_s,tickets,server_sold,oversold_seats,result,fds_before,fds_after,threads_before,threads_after" > "$CSV"
 fail=0
 
@@ -30,9 +34,9 @@ counts() { # pid -> "fds threads"
 run() { # bin setting
     bin=$1; setting=$2
     v=$(basename "$bin" | sed 's/server-//')
-    f="$OUT/rush-$v-$setting.txt"
+    f="$OUT/$PREFIX-$v-$setting.txt"
     PORT=$((PORT + 1))
-    "$bin" -p "$PORT" -n "$SEATS" > /dev/null &
+    $SRV "$bin" -p "$PORT" -n "$SEATS" > /dev/null &
     spid=$!
     sleep 0.3
     set -- $(counts "$spid"); fd0=$1; th0=$2
@@ -42,7 +46,7 @@ run() { # bin setting
         {
             echo "# $(date -u +%FT%TZ) $(uname -sr) nproc=$(nproc) build=$bin setting=$setting run=$r"
             echo "# bin/rushgen -p $PORT -b $BUYERS -n $SEATS -c $CONNS"
-            bin/rushgen -p "$PORT" -b "$BUYERS" -n "$SEATS" -c "$CONNS"
+            $CLI bin/rushgen -p "$PORT" -b "$BUYERS" -n "$SEATS" -c "$CONNS"
             echo "exit=$?"
         } > "$f.tmp" 2>&1
         cat "$f.tmp" >> "$f"

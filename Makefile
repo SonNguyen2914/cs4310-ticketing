@@ -5,6 +5,7 @@
 #   make fixed      only the fixed server builds
 #   make window     the same servers with a RACE_WINDOW_US sleep at each race point
 #                   (demo aid, see src/race_window.h), into bin/window/
+#   make tsan       the same servers built with ThreadSanitizer, into bin/tsan/
 #   make test       oversell, hold-timer, group and 50,000-buyer tests against every build
 #   make clean
 #
@@ -35,7 +36,7 @@ FIXED_SERVERS  := $(addprefix $(BIN)/server-,mutex cas lockorder backoff)
 TOOLS          := $(BIN)/client $(BIN)/loadgen $(BIN)/holdgen $(BIN)/groupgen $(BIN)/rushgen \
                   $(addprefix $(BIN)/seatbench-,broken mutex cas)
 
-.PHONY: all broken fixed tools servers window test clean
+.PHONY: all broken fixed tools servers window tsan test clean
 all: broken fixed tools
 broken: $(BROKEN_SERVERS) tools
 fixed: $(FIXED_SERVERS) tools
@@ -44,6 +45,11 @@ servers: $(BROKEN_SERVERS) $(FIXED_SERVERS)
 
 window:
 	$(MAKE) BIN=bin/window BUILD=build/window EXTRA=-DRACE_WINDOW_US=$(WINDOW) servers
+
+# ThreadSanitizer (data races and lock-order inversions); see bench/tsan_test.sh
+tsan:
+	$(MAKE) BIN=bin/tsan BUILD=build/tsan EXTRA="-O1 -fsanitize=thread" \
+		LDFLAGS="-pthread -fsanitize=thread" servers
 
 $(BIN) $(BUILD):
 	mkdir -p $@

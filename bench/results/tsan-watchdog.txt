@@ -1,0 +1,829 @@
+## load: groups   server: bin/tsan/server-watchdog -n 64
+STUCK in round 0: 8 of 8 clients got no reply within 5 s
+    client 1 waiting on: GROUP 1 7 6 3 2
+    client 2 waiting on: GROUP 2 2 3 5 7
+    client 3 waiting on: CANCEL 7 3
+    client 4 waiting on: GROUP 4 1 2 5 6
+    client 5 waiting on: GROUP 5 7 6 3 1
+    client 6 waiting on: GROUP 6 1 3 4 5
+    client 7 waiting on: GROUP 7 7 5 4 3
+    client 8 waiting on: GROUP 8 3 4 5 7
+server STATUS: OK seats=64 free=60 held=4 sold=0 double_grants=0 double_sales=0 expired=0 retries=0
+RESULT: STUCK (server stopped answering; deadlock or livelock)
+load exit=3
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa0200) => M1 (0xaaaac1aa0100) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M1 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa0200) => M1 (0xaaaac1aa0240) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M1 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa01c0) => M1 (0xaaaac1aa0100) => M2 (0xaaaac1aa0200) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M2 acquired here while holding mutex M1 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M2 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M2 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa0140) => M1 (0xaaaac1aa0180) => M2 (0xaaaac1aa0100) => M3 (0xaaaac1aa01c0) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M2 acquired here while holding mutex M1 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M3 acquired here while holding mutex M2 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M2 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M3 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M3 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa01c0) => M1 (0xaaaac1aa0100) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M1 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa0240) => M1 (0xaaaac1aa01c0) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M1 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa0200) => M1 (0xaaaac1aa0140) => M2 (0xaaaac1aa0280) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M2 acquired here while holding mutex M1 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M2 in thread T6:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M2 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T6 (tid=179, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa0100) => M1 (0xaaaac1aa0200) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M1 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa00c0) => M1 (0xaaaac1aa0100) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M1 in thread T6:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T6 (tid=179, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa0240) => M1 (0xaaaac1aa0140) => M2 (0xaaaac1aa0280) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M2 acquired here while holding mutex M1 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M2 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M2 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa0180) => M1 (0xaaaac1aa0280) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M1 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa0140) => M1 (0xaaaac1aa0180) => M2 (0xaaaac1aa0100) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M2 acquired here while holding mutex M1 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M2 in thread T7:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M2 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T7 (tid=180, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa0200) => M1 (0xaaaac1aa0140) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M1 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================
+==================
+WARNING: ThreadSanitizer: lock-order-inversion (potential deadlock) (pid=162)
+  Cycle in lock order graph: M0 (0xaaaac1aa0280) => M1 (0xaaaac1aa0180) => M0
+
+  Mutex M1 acquired here while holding mutex M0 in thread T4:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M0 acquired here while holding mutex M1 in thread T5:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Mutex M1 previously acquired by the same thread here:
+    #0 pthread_mutex_lock ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1341 (libtsan.so.2+0x5cc14) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 lockdebug_lock src/lockdebug.c:59 (server-watchdog+0x3c8c) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #2 seat_lock src/lockmap.c:40 (server-watchdog+0x2d10) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #3 lock_group broken/deadlock/strategy.c:15 (server-watchdog+0x3ef8) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #4 seat_reserve_group src/lockmap.c:107 (server-watchdog+0x31c4) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #5 handle_line src/server.c:201 (server-watchdog+0x2184) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+    #6 serve_connection src/server.c:253 (server-watchdog+0x2184)
+
+  Thread T4 (tid=177, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+  Thread T5 (tid=178, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x5dd98) (BuildId: dc0d657f42587fea53114ce058dbdfe5834e0205)
+    #1 main src/server.c:354 (server-watchdog+0x2794) (BuildId: 0994eaccf189b6a5acec04732733921113763d33)
+
+SUMMARY: ThreadSanitizer: lock-order-inversion (potential deadlock) src/lockdebug.c:59 in lockdebug_lock
+==================

@@ -53,7 +53,8 @@ fixed/          oversell-mutex/seatmap.c   one mutex around the seat map
 loadgen/        loadgen.c (oversell), holdgen.c (hold timer), groupgen.c (groups),
                 rushgen.c (5,000 seats, 50,000 buyers);
                 all release their client threads together with a pthread_barrier_t
-bench/          *_test.sh pass/fail tests, deadlock_demo.sh, measure.sh, summarize.py,
+bench/          *_test.sh pass/fail tests, stress.sh, tsan_test.sh, deadlock_demo.sh,
+                measure.sh, summarize.py,
                 seatbench.c (seat map without network), stuck_groups.gdb, results/
 report/         analysis.pdf = analysis.md + appendix.md + tables.md (make_pdf.py), NOTES.md
 docker/         Dockerfile for the Linux build environment
@@ -135,8 +136,36 @@ server CPU, per-thread kernel state, full gdb backtraces and a gdb summary of
 which seats each stuck thread holds and waits for), the watchdog's report,
 and the livelock vs. backoff comparison.
 
-`./linux bench/measure.sh` then `python3 bench/summarize.py` produce the
-measurement CSVs and `report/tables.md`.
+Two further checks back up "the fixed version survives the stress test every
+time":
+
+```bash
+./linux sh -c 'make all window && bench/stress.sh'
+```
+
+```bash
+./linux sh -c 'make tsan all && bench/tsan_test.sh'
+```
+
+`bench/stress.sh` runs every fixed build through every test that applies to
+it 50 times (`REPS`), each run on a freshly started server, in the natural and
+the window build, and counts failed runs. `bench/tsan_test.sh` builds every
+server with ThreadSanitizer (`make tsan`, into `bin/tsan/`) and runs the
+oversell, hold-timer and group loads against it. TSan reports data races and
+lock-order inversions (potential deadlocks); it must find nothing in any
+fixed build. It does flag `server-broken` (data races in the seat map) and
+`server-deadlock` (lock-order inversion), but not `server-holdrace` or
+`server-livelock`: those bugs use only atomics or trylock, so they are logic
+errors rather than data races, and only the load tests catch them.
+
+```bash
+CPUS=6 ./linux bench/measure.sh
+```
+
+then `python3 bench/summarize.py` produce the measurement CSVs and
+`report/tables.md`. With 6 cores the server is pinned to cores 0–3 and the
+load generators to cores 4–5 (`taskset`), so the client does not take CPU
+from the server.
 
 ## What the bugs look like
 
@@ -232,4 +261,4 @@ comment in `fixed/trylock-backoff/strategy.c`). The only spinning loop is in
 |---|---|
 | Host | Mac mini (Mac16,10), Apple M4: 4 performance + 6 efficiency cores, 16 GB RAM, macOS 27.0.1 |
 | Linux | Docker Desktop 29.9.2 VM (10 vCPUs, 8 GB), kernel 7.0.14-linuxkit (aarch64), Ubuntu 24.04, gcc 13.3.0, gdb 15.1 |
-| Cores used | container pinned to 4 vCPUs (`--cpuset-cpus=0-3`, `nproc` = 4); server and load generator share them. The VM does not tie vCPUs to performance or efficiency cores. |
+| Cores used | tests: container pinned to 4 vCPUs (`--cpuset-cpus=0-3`). Measurements: 6 vCPUs, server on 0–3 and load generator on 4–5 (`taskset`). The VM does not tie vCPUs to performance or efficiency cores. |

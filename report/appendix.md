@@ -8,7 +8,7 @@ point in every build, broken and fixed alike.
 ## A1. Oversell, natural build (`oversell-broken-natural.txt`)
 
 32 clients, 4 seats, 5,000 rounds, all clients released by a barrier each
-round. The same seat was handed to two clients four times:
+round. The same seat was handed to two clients four times, and the server's own audit agrees:
 
 ```
 OVERSELL round 262 seat 1: 2 clients were told they hold it
@@ -18,8 +18,6 @@ OVERSELL round 262 seat 1: 2 clients were told they hold it
 oversold_seats=4 extra_grants=4 rounds_with_oversell=4 seats_confirmed_twice=0 server_double_grants=4
 RESULT: OVERSELL
 ```
-
-The server's own audit (`server_double_grants=4`) agrees with the clients.
 
 ## A2. Oversell, both clients' transcripts (`oversell-demo.txt`, window build)
 
@@ -34,13 +32,21 @@ OVERSELL round 0 seat 0: 4 clients were told they hold it
     client 4: RESERVE 0 4 -> OK HELD 0 ; CONFIRM -> NOTHOLDER
 ```
 
-## A3. 5,000 seats, 50,000 buyers (`rush-broken-window.txt`)
+## A3. 5,000 seats, 50,000 buyers (`m_rush-broken-natural.txt`, `rush-broken-window.txt`)
+
+With no added delay, one of five runs of the handout's scenario sold a seat
+to two buyers:
+
+```
+OVERSELL seat 407: 2 buyers were told OK HELD, e.g. buyer 2170 and buyer 3720
+oversold_seats=1 extra_grants=1 seats_sold_twice=0 server_double_grants=1 server_double_sales=0 gave_up=44999
+RESULT: OVERSELL
+```
+
+With the window build every run oversold:
 
 ```
 OVERSELL seat 8: 2 buyers were told OK HELD, e.g. buyer 5639 and buyer 3885
-...
-buyers=50000 seats=5000 connections=128 tries_per_buyer=8
-time=0.462 s buyers_per_s=108340 requests=375896 requests_per_s=814490
 tickets_issued=5018 server_sold=5000 buyers_without_ticket=44982
 oversold_seats=66 extra_grants=66 seats_sold_twice=18 server_double_grants=48 server_double_sales=18 gave_up=44934
 RESULT: OVERSELL
@@ -53,7 +59,6 @@ oversells and exactly 5,000 tickets in all 20 of their runs (natural and window)
 
 ```
 LOST SALE round 0 seat 0: told 'OK SOLD' to client(s) 9; seat now: FREE holder 0
-...
 holds=883 confirmed=433 confirm_too_late=450 timer_expired=534
 sold_twice=13 lost_sales=71 server_double_sales=13
 RESULT: HOLD-TIMER RACE (sold seat went back on sale)
@@ -101,9 +106,8 @@ group (request order): {1, 4, 5, 6}
 locked so far / waiting on index: 2  -> waiting for seat 5
 ```
 
-(Addresses trimmed; the full backtraces of all threads are in
-`deadlock-gdb.txt`.) LWP 24 holds 6, 5, 2 and waits for 1; LWP 29 holds 1, 4
-and waits for 5.
+LWP 24 holds 6, 5, 2 and waits for 1; LWP 29 holds 1, 4 and waits for 5
+(addresses trimmed; all backtraces are in `deadlock-gdb.txt`).
 
 ## A6. Watchdog (M7) report (`deadlock-watchdog.txt`)
 

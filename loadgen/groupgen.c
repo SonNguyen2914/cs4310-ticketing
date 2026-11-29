@@ -16,7 +16,13 @@
  *
  * Output: group requests per second, how many succeeded, the server's lock
  * retry count (trylock builds) and retries per group request, and the
- * server's oversell audit.
+ * server's oversell audit. Also, to explain why some fixes grant more groups
+ * than others: the mean GROUP round-trip time for granted and refused
+ * requests, and the mean time a granted group's seats stay held (from the
+ * OK GROUP reply until the client's last CANCEL is answered).
+ *
+ * -b US makes a client sleep US microseconds after each TAKEN GROUP before
+ * its next request (default 0: ask again at once).
  *
  * Exit: 0 = ok, 1 = oversell, 2 = error, 3 = stuck (no reply within -w s).
  */
@@ -39,12 +45,14 @@ struct worker {
     pthread_t tid;
     unsigned seed;
     long sent, ok, taken;
+    double lat_ok_us, lat_taken_us, hold_us;
     char pending[LINE_MAX_LEN]; /* last request sent, for STUCK reports */
 };
 
 static const char *host = "127.0.0.1";
 static int port = 5555, nclients = 8, npool = 8, gsize = 4, nrounds = 50, per_round = 20;
 static int same_order, timeout_s = 5;
+static long taken_pause_us;
 static struct worker workers[MAX_CLIENTS];
 static pthread_barrier_t start_barrier, end_barrier;
 
@@ -53,6 +61,12 @@ static double now_s(void)
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+static void sleep_us(long us)
+{
+    struct timespec ts = { us / 1000000, (us % 1000000) * 1000 };
+    nanosleep(&ts, NULL);
 }
 
 static int request(int fd, struct linebuf *lb, const char *req, char *reply, size_t sz)
@@ -100,15 +114,21 @@ static void *worker_main(void *arg)
             for (int i = 0; i < gsize; i++)
                 len += snprintf(w->pending + len, sizeof w->pending - (size_t)len, " %d", g[i]);
             w->sent++;
+            double t0 = now_s();
             if (request(w->fd, &w->lb, w->pending, reply, sizeof reply) < 0) {
                 w->failed = 1;
                 break;
             }
+            double t1 = now_s();
             if (strncmp(reply, "OK GROUP", 8) != 0) {
                 w->taken++;
+                w->lat_taken_us += (t1 - t0) * 1e6;
+                if (taken_pause_us > 0)
+                    sleep_us(taken_pause_us);
                 continue;
             }
             w->ok++;
+            w->lat_ok_us += (t1 - t0) * 1e6;
             for (int i = 0; i < gsize; i++) {
                 snprintf(req, sizeof req, "CANCEL %d %d", g[i], w->id);
                 snprintf(w->pending, sizeof w->pending, "%s", req);
@@ -117,6 +137,7 @@ static void *worker_main(void *arg)
                     break;
                 }
             }
+            w->hold_us += (now_s() - t1) * 1e6;
         }
         pthread_barrier_wait(&end_barrier);
     }
@@ -132,7 +153,7 @@ static long stat_field(const char *reply, const char *key)
 int main(int argc, char **argv)
 {
     int opt;
-    while ((opt = getopt(argc, argv, "h:p:c:n:g:r:k:w:O")) != -1) {
+    while ((opt = getopt(argc, argv, "h:p:c:n:g:r:k:w:b:O")) != -1) {
         switch (opt) {
         case 'h': host = optarg; break;
         case 'p': port = atoi(optarg); break;
@@ -142,12 +163,14 @@ int main(int argc, char **argv)
         case 'r': nrounds = atoi(optarg); break;
         case 'k': per_round = atoi(optarg); break;
         case 'w': timeout_s = atoi(optarg); break;
+        case 'b': taken_pause_us = atol(optarg); break;
         case 'O': same_order = 1; break;
         default:
             fprintf(stderr,
                     "usage: %s [-h host] [-p port] [-c clients] [-n pool_seats] [-g group]\n"
-                    "          [-r rounds] [-k groups_per_round] [-w timeout_s] [-O]\n"
-                    "  -O  every client lists its seats in increasing order\n", argv[0]);
+                    "          [-r rounds] [-k groups_per_round] [-w timeout_s] [-b us] [-O]\n"
+                    "  -O  every client lists its seats in increasing order\n"
+                    "  -b  sleep this many microseconds after each TAKEN GROUP\n", argv[0]);
             return 2;
         }
     }
@@ -222,10 +245,15 @@ int main(int argc, char **argv)
     for (int i = 0; i < nclients; i++)
         pthread_join(workers[i].tid, NULL);
 
-    long sent = 0, ok = 0;
+    long sent = 0, ok = 0, taken = 0;
+    double lat_ok = 0, lat_taken = 0, hold = 0;
     for (int i = 0; i < nclients; i++) {
         sent += workers[i].sent;
         ok += workers[i].ok;
+        taken += workers[i].taken;
+        lat_ok += workers[i].lat_ok_us;
+        lat_taken += workers[i].lat_taken_us;
+        hold += workers[i].hold_us;
         close(workers[i].fd);
     }
     printf("clients=%d pool=%d group=%d rounds=%d order=%s\n", nclients, npool, gsize, nrounds,
@@ -235,6 +263,10 @@ int main(int argc, char **argv)
            double_grants);
     printf("time=%.3f s group_requests_per_s=%.0f groups_ok_per_s=%.0f\n", busy, sent / busy,
            ok / busy);
+    printf("mean_ok_latency_us=%.1f mean_taken_latency_us=%.1f mean_hold_us=%.1f "
+           "taken_per_grant=%.2f taken_pause_us=%ld\n", ok ? lat_ok / ok : 0.0,
+           taken ? lat_taken / taken : 0.0, ok ? hold / ok : 0.0, ok ? (double)taken / ok : 0.0,
+           taken_pause_us);
     printf("RESULT: %s\n", double_grants ? "OVERSELL" : "ok");
     request(admin, &alb, "QUIT", reply, sizeof reply);
     close(admin);
