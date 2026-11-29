@@ -30,6 +30,10 @@ int listen_on(int port, int backlog);
 /* Connect to host:port with TCP_NODELAY. Returns fd or -1. */
 int connect_to(const char *host, int port);
 
+/* Make recv() give up after `seconds` (so a client notices a hung server
+ * instead of blocking forever). 0 = no timeout. */
+void set_recv_timeout(int fd, int seconds);
+
 /* Turn off Nagle so one-line request/reply round trips are not delayed. */
 void set_nodelay(int fd);
 

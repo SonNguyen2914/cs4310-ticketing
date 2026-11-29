@@ -1,0 +1,40 @@
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
+0x0000ffffb9d2def8 in accept () from /lib/aarch64-linux-gnu/libc.so.6
+
+Thread 9 (Thread 0xffffb8c1f1a0 (LWP 24) "server-deadlock"):
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb8c1d600, n=n@entry=4) at broken/deadlock/strategy.c:15
+15	        seat_lock(g[i]);
+group (request order): {6, 5, 2, 1}
+locked so far / waiting on index: 3  -> waiting for seat 1
+
+Thread 8 (Thread 0xffffb3fff1a0 (LWP 25) "server-deadlock"):
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb3ffd600, n=n@entry=4) at broken/deadlock/strategy.c:15
+15	        seat_lock(g[i]);
+group (request order): {1, 3, 4, 6}
+locked so far / waiting on index: 0  -> waiting for seat 1
+
+Thread 6 (Thread 0xffffb2fdf1a0 (LWP 27) "server-deadlock"):
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb2fdd600, n=n@entry=4) at broken/deadlock/strategy.c:15
+15	        seat_lock(g[i]);
+group (request order): {1, 2, 3, 7}
+locked so far / waiting on index: 0  -> waiting for seat 1
+
+Thread 5 (Thread 0xffffb27cf1a0 (LWP 28) "server-deadlock"):
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb27cd600, n=n@entry=4) at broken/deadlock/strategy.c:15
+15	        seat_lock(g[i]);
+group (request order): {7, 6, 4, 1}
+locked so far / waiting on index: 1  -> waiting for seat 6
+
+Thread 4 (Thread 0xffffb1fbf1a0 (LWP 29) "server-deadlock"):
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb1fbd600, n=n@entry=4) at broken/deadlock/strategy.c:15
+15	        seat_lock(g[i]);
+group (request order): {1, 4, 5, 6}
+locked so far / waiting on index: 2  -> waiting for seat 5
+
+Thread 2 (Thread 0xffffb0f9f1a0 (LWP 31) "server-deadlock"):
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb0f9d600, n=n@entry=4) at broken/deadlock/strategy.c:15
+15	        seat_lock(g[i]);
+group (request order): {3, 5, 6, 7}
+locked so far / waiting on index: 1  -> waiting for seat 5
+[Inferior 1 (process 9) detached]

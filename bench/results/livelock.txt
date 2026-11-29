@@ -1,0 +1,25 @@
+-- bin/window/server-livelock; bin/groupgen -c 8 -n 8 -g 4 -r 20 -k 10 -w 5
+t=1s  OK seats=64 free=64 held=0 sold=0 double_grants=0 double_sales=0 expired=0 retries=39097542
+server CPU over 2 s: 589 ticks (100 ticks = one core busy for 1 s)
+t=3s  OK seats=64 free=64 held=0 sold=0 double_grants=0 double_sales=0 expired=0 retries=118483276
+groupgen exit=3
+STUCK in round 0: 8 of 8 clients got no reply within 5 s
+    client 1 waiting on: GROUP 1 5 4 3 1
+    client 2 waiting on: GROUP 2 0 1 5 6
+    client 3 waiting on: GROUP 3 7 5 1 0
+    client 4 waiting on: GROUP 4 1 2 5 6
+    client 5 waiting on: GROUP 5 7 6 3 1
+    client 6 waiting on: GROUP 6 1 3 4 5
+    client 7 waiting on: GROUP 7 7 5 4 3
+    client 8 waiting on: GROUP 8 3 4 5 7
+server STATUS: OK seats=64 free=64 held=0 sold=0 double_grants=0 double_sales=0 expired=0 retries=211316702
+RESULT: STUCK (server stopped answering; deadlock or livelock)
+-- bin/window/server-backoff; bin/groupgen -c 8 -n 8 -g 4 -r 20 -k 10 -w 5
+t=1s  OK seats=64 free=64 held=0 sold=0 double_grants=0 double_sales=0 expired=0 retries=851
+server CPU over 2 s: 5 ticks (100 ticks = one core busy for 1 s)
+t=3s  OK seats=64 free=64 held=0 sold=0 double_grants=0 double_sales=0 expired=0 retries=827
+groupgen exit=0
+clients=8 pool=8 group=4 rounds=20 order=even up, odd down
+group_requests=1600 groups_ok=1179 lock_retries=16925 retries_per_group=10.58 double_grants=0
+time=1.444 s group_requests_per_s=1108 groups_ok_per_s=816
+RESULT: ok

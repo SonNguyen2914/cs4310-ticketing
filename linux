@@ -14,4 +14,4 @@ fi
 if [ $# -eq 0 ]; then set -- bash; fi
 TTY=""
 if [ -t 0 ] && [ -t 1 ]; then TTY="-it"; fi
-exec docker run --rm $TTY --cpuset-cpus="0-$((CPUS-1))" -e CPUS="$CPUS" -v "$PWD":/work -w /work "$IMAGE" "$@"
+exec docker run --rm $TTY --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --cpuset-cpus="0-$((CPUS-1))" -e CPUS="$CPUS" -v "$PWD":/work -w /work "$IMAGE" "$@"

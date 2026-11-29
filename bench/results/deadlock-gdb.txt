@@ -1,0 +1,122 @@
+[New LWP 31]
+[New LWP 30]
+[New LWP 29]
+[New LWP 28]
+[New LWP 27]
+[New LWP 26]
+[New LWP 25]
+[New LWP 24]
+[New LWP 11]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
+0x0000ffffb9d2def8 in accept () from /lib/aarch64-linux-gnu/libc.so.6
+
+Thread 10 (Thread 0xffffb9c3f1a0 (LWP 11) "server-deadlock"):
+#0  0x0000ffffb9cfbd90 in clock_nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000ffffb9d060bc in nanosleep () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000aaaaac9b1a24 in timer_thread (arg=<optimized out>) at src/server.c:269
+#3  0x0000ffffb9cc580c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#4  0x0000ffffb9d2bb4c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+
+Thread 9 (Thread 0xffffb8c1f1a0 (LWP 24) "server-deadlock"):
+#0  0x0000ffffb9cc201c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000ffffb9cc8b24 in pthread_mutex_lock () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000aaaaac9b2894 in seat_lock (s=<optimized out>) at src/lockmap.c:44
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb8c1d600, n=n@entry=4) at broken/deadlock/strategy.c:15
+#4  0x0000aaaaac9b2b94 in seat_reserve_group (g=g@entry=0xffffb8c1d600, n=n@entry=4, client=1, client@entry=-1203699712, now=322) at src/lockmap.c:107
+#5  0x0000aaaaac9b22c0 in handle_line (outsz=256, out=0xffffb8c1fa48 "", line=0xffffb8c1f948 "") at src/server.c:195
+#6  serve_connection (fd=fd@entry=5) at src/server.c:247
+#7  0x0000aaaaac9b235c in connection_thread (arg=<optimized out>) at src/server.c:258
+#8  0x0000ffffb9cc580c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#9  0x0000ffffb9d2bb4c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+
+Thread 8 (Thread 0xffffb3fff1a0 (LWP 25) "server-deadlock"):
+#0  0x0000ffffb9cc201c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000ffffb9cc8b24 in pthread_mutex_lock () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000aaaaac9b2894 in seat_lock (s=<optimized out>) at src/lockmap.c:44
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb3ffd600, n=n@entry=4) at broken/deadlock/strategy.c:15
+#4  0x0000aaaaac9b2b94 in seat_reserve_group (g=g@entry=0xffffb3ffd600, n=n@entry=4, client=2, client@entry=-1283522560, now=322) at src/lockmap.c:107
+#5  0x0000aaaaac9b22c0 in handle_line (outsz=256, out=0xffffb3fffa48 "", line=0xffffb3fff948 "") at src/server.c:195
+#6  serve_connection (fd=fd@entry=6) at src/server.c:247
+#7  0x0000aaaaac9b235c in connection_thread (arg=<optimized out>) at src/server.c:258
+#8  0x0000ffffb9cc580c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#9  0x0000ffffb9d2bb4c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+
+Thread 7 (Thread 0xffffb37ef1a0 (LWP 26) "server-deadlock"):
+#0  0x0000ffffb9cc201c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000ffffb9cc8b24 in pthread_mutex_lock () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000aaaaac9b2b08 in seat_lock (s=-1398931248) at src/lockmap.c:44
+#3  change_my_hold (to_state=0, client=3, s=-1398931248) at src/lockmap.c:90
+#4  change_my_hold (to_state=0, client=3, client@entry=128, s=s@entry=-1398931248) at src/lockmap.c:85
+#5  seat_cancel (s=s@entry=2, client=client@entry=3) at src/lockmap.c:102
+#6  0x0000aaaaac9b1cd8 in handle_line (outsz=256, out=0xffffb37ee768 "OK FREE 5\n", line=0xffffb37ee668 "CANCEL 2 3") at src/server.c:173
+#7  serve_connection (fd=fd@entry=7) at src/server.c:247
+#8  0x0000aaaaac9b235c in connection_thread (arg=<optimized out>) at src/server.c:258
+#9  0x0000ffffb9cc580c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#10 0x0000ffffb9d2bb4c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+
+Thread 6 (Thread 0xffffb2fdf1a0 (LWP 27) "server-deadlock"):
+#0  0x0000ffffb9cc201c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000ffffb9cc8b24 in pthread_mutex_lock () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000aaaaac9b2894 in seat_lock (s=<optimized out>) at src/lockmap.c:44
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb2fdd600, n=n@entry=4) at broken/deadlock/strategy.c:15
+#4  0x0000aaaaac9b2b94 in seat_reserve_group (g=g@entry=0xffffb2fdd600, n=n@entry=4, client=4, client@entry=-1300430848, now=322) at src/lockmap.c:107
+#5  0x0000aaaaac9b22c0 in handle_line (outsz=256, out=0xffffb2fdfa48 "", line=0xffffb2fdf948 "") at src/server.c:195
+#6  serve_connection (fd=fd@entry=8) at src/server.c:247
+#7  0x0000aaaaac9b235c in connection_thread (arg=<optimized out>) at src/server.c:258
+#8  0x0000ffffb9cc580c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#9  0x0000ffffb9d2bb4c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+
+Thread 5 (Thread 0xffffb27cf1a0 (LWP 28) "server-deadlock"):
+#0  0x0000ffffb9cc201c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000ffffb9cc8b24 in pthread_mutex_lock () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000aaaaac9b2894 in seat_lock (s=<optimized out>) at src/lockmap.c:44
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb27cd600, n=n@entry=4) at broken/deadlock/strategy.c:15
+#4  0x0000aaaaac9b2b94 in seat_reserve_group (g=g@entry=0xffffb27cd600, n=n@entry=4, client=5, client@entry=-1308884992, now=322) at src/lockmap.c:107
+#5  0x0000aaaaac9b22c0 in handle_line (outsz=256, out=0xffffb27cfa48 "", line=0xffffb27cf948 "") at src/server.c:195
+#6  serve_connection (fd=fd@entry=9) at src/server.c:247
+#7  0x0000aaaaac9b235c in connection_thread (arg=<optimized out>) at src/server.c:258
+#8  0x0000ffffb9cc580c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#9  0x0000ffffb9d2bb4c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+
+Thread 4 (Thread 0xffffb1fbf1a0 (LWP 29) "server-deadlock"):
+#0  0x0000ffffb9cc201c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000ffffb9cc8b24 in pthread_mutex_lock () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000aaaaac9b2894 in seat_lock (s=<optimized out>) at src/lockmap.c:44
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb1fbd600, n=n@entry=4) at broken/deadlock/strategy.c:15
+#4  0x0000aaaaac9b2b94 in seat_reserve_group (g=g@entry=0xffffb1fbd600, n=n@entry=4, client=6, client@entry=-1317339136, now=322) at src/lockmap.c:107
+#5  0x0000aaaaac9b22c0 in handle_line (outsz=256, out=0xffffb1fbfa48 "", line=0xffffb1fbf948 "") at src/server.c:195
+#6  serve_connection (fd=fd@entry=10) at src/server.c:247
+#7  0x0000aaaaac9b235c in connection_thread (arg=<optimized out>) at src/server.c:258
+#8  0x0000ffffb9cc580c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#9  0x0000ffffb9d2bb4c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+
+Thread 3 (Thread 0xffffb17af1a0 (LWP 30) "server-deadlock"):
+#0  0x0000ffffb9cc201c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000ffffb9cc8b24 in pthread_mutex_lock () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000aaaaac9b2b08 in seat_lock (s=-1398931248) at src/lockmap.c:44
+#3  change_my_hold (to_state=0, client=7, s=-1398931248) at src/lockmap.c:90
+#4  change_my_hold (to_state=0, client=7, client@entry=192, s=s@entry=-1398931248) at src/lockmap.c:85
+#5  seat_cancel (s=s@entry=3, client=client@entry=7) at src/lockmap.c:102
+#6  0x0000aaaaac9b1cd8 in handle_line (outsz=256, out=0xffffb17ae768 "OK FREE 4\n", line=0xffffb17ae668 "CANCEL 3 7") at src/server.c:173
+#7  serve_connection (fd=fd@entry=11) at src/server.c:247
+#8  0x0000aaaaac9b235c in connection_thread (arg=<optimized out>) at src/server.c:258
+#9  0x0000ffffb9cc580c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#10 0x0000ffffb9d2bb4c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+
+Thread 2 (Thread 0xffffb0f9f1a0 (LWP 31) "server-deadlock"):
+#0  0x0000ffffb9cc201c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000ffffb9cc8b24 in pthread_mutex_lock () from /lib/aarch64-linux-gnu/libc.so.6
+#2  0x0000aaaaac9b2894 in seat_lock (s=<optimized out>) at src/lockmap.c:44
+#3  0x0000aaaaac9b2fc8 in lock_group (g=g@entry=0xffffb0f9d600, n=n@entry=4) at broken/deadlock/strategy.c:15
+#4  0x0000aaaaac9b2b94 in seat_reserve_group (g=g@entry=0xffffb0f9d600, n=n@entry=4, client=8, client@entry=-1334247424, now=322) at src/lockmap.c:107
+#5  0x0000aaaaac9b22c0 in handle_line (outsz=256, out=0xffffb0f9fa48 "", line=0xffffb0f9f948 "") at src/server.c:195
+#6  serve_connection (fd=fd@entry=12) at src/server.c:247
+#7  0x0000aaaaac9b235c in connection_thread (arg=<optimized out>) at src/server.c:258
+#8  0x0000ffffb9cc580c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+#9  0x0000ffffb9d2bb4c in ?? () from /lib/aarch64-linux-gnu/libc.so.6
+
+Thread 1 (Thread 0xffffb9e3bee0 (LWP 9) "server-deadlock"):
+#0  0x0000ffffb9d2def8 in accept () from /lib/aarch64-linux-gnu/libc.so.6
+#1  0x0000aaaaac9b15c0 in main (argc=<optimized out>, argv=<optimized out>) at src/server.c:328
+[Inferior 1 (process 9) detached]

@@ -1,0 +1,3 @@
+WATCHDOG: deadlock, 2 threads in a cycle:
+  thread LWP 78 holds seat 5, waits for seat 2 (held by LWP 84)
+  thread LWP 84 holds seat 2, waits for seat 5 (held by LWP 78)

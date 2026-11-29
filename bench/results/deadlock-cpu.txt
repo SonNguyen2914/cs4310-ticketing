@@ -1,0 +1,16 @@
+# server pid 9, still deadlocked; groupgen has exited
+server CPU over 2 s: 0 ticks (100 ticks = one core busy for 1 s)
+    PID STAT NLWP %CPU CMD
+      9 Sl     10  0.0 bin/server-deadlock -p 7801 -n 64
+# per-thread state (S = sleeping):
+    LWP STAT WCHAN                %CPU
+      9 Sl   inet_csk_accept       0.0
+     11 Sl   hrtimer_nanosleep     0.0
+     24 Sl   futex_do_wait         0.0
+     25 Sl   futex_do_wait         0.0
+     26 Sl   futex_do_wait         0.0
+     27 Sl   futex_do_wait         0.0
+     28 Sl   futex_do_wait         0.0
+     29 Sl   futex_do_wait         0.0
+     30 Sl   futex_do_wait         0.0
+     31 Sl   futex_do_wait         0.0

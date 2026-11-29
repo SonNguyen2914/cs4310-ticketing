@@ -1,0 +1,14 @@
+# Linux 7.0.14-linuxkit nproc=4 build=bin/server-deadlock
+# bin/groupgen -c 8 -n 8 -g 4 -r 200 -k 20 -w 5
+STUCK in round 0: 8 of 8 clients got no reply within 5 s
+    client 1 waiting on: GROUP 1 3 2 1 0
+    client 2 waiting on: GROUP 2 1 3 4 5
+    client 3 waiting on: GROUP 3 7 6 4 1
+    client 4 waiting on: CANCEL 7 4
+    client 5 waiting on: GROUP 5 6 5 4 1
+    client 6 waiting on: CANCEL 1 6
+    client 7 waiting on: GROUP 7 7 6 5 1
+    client 8 waiting on: GROUP 8 3 4 5 7
+server STATUS: OK seats=64 free=60 held=4 sold=0 double_grants=0 double_sales=0 expired=0 retries=0
+RESULT: STUCK (server stopped answering; deadlock or livelock)
+exit=3
