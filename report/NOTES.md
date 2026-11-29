@@ -12,3 +12,10 @@
 - Idea for the measurement section: a no-network micro-benchmark of
   seat_reserve() itself (threads calling the seat map directly) to show where
   mutex and CAS actually differ, and vary threads 1/2/4.
+- Client sweep (8/32/128, 5 runs each, 4 seats): broken oversold in 14/15 runs,
+  but oversells per 10,000 attempts is tiny (0.00-0.38) because with 4 seats
+  almost every attempt is TAKEN. The per-10k number depends on seats vs.
+  clients; for the final table, pick a seat count closer to the handout's
+  5,000 seats / 50,000 buyers ratio and say why. Throughput flattens at
+  ~0.45-0.48 M reserves/s and latency grows with clients (17 -> 40 -> 140 us):
+  4 cores shared by server and load generator are saturated.

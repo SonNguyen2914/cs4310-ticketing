@@ -160,7 +160,7 @@ static void usage(const char *prog)
 
 int main(int argc, char **argv)
 {
-    int port = 5555, nseats = 100, single = 0, opt;
+    int port = 5555, nseats = 5000, single = 0, opt;
 
     while ((opt = getopt(argc, argv, "p:n:sv")) != -1) {
         switch (opt) {

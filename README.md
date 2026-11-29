@@ -48,7 +48,7 @@ race point (`make window WINDOW=50` to change it); see "Race window" below.
 
 ## Running
 
-Server (default port 5555, 100 seats, thread-per-connection):
+Server (default port 5555, 5000 seats, thread-per-connection):
 
 ```bash
 ./linux sh -c 'bin/server-cas -n 10 & sleep 0.2; bin/client RESERVE 3 7; bin/client CONFIRM 3 7; bin/client STATUS'
@@ -93,7 +93,7 @@ Result on our machine (`bench/results/`):
 
 ```
 variant  setting  result         oversold
-broken   natural  OVERSELL       oversold_seats=2
+broken   natural  OVERSELL       oversold_seats=7
 mutex    natural  no oversell    oversold_seats=0
 cas      natural  no oversell    oversold_seats=0
 broken   window   OVERSELL       oversold_seats=800
@@ -102,14 +102,15 @@ cas      window   no oversell    oversold_seats=0
 PASS: fixed builds never oversold
 ```
 
-The broken build oversells with **no added delay**: 5 of 5 runs of 5000 rounds
-had between 1 and 5 oversold seats (`bench/results/repeat.csv`). For example
+The broken build oversells with **no added delay**: in `bench/results/repeat.csv`
+(5 runs each at 8, 32 and 128 clients, 4 seats, 5000 rounds) it oversold 1 to 7
+seats in 14 of 15 runs; mutex and CAS had 0 in all 30. For example
 (`bench/results/oversell-broken-natural.txt`):
 
 ```
-OVERSELL round 918 seat 1: 2 clients were told they hold it
-    client 8: RESERVE 1 8 -> OK HELD 1
-    client 27: RESERVE 1 27 -> OK HELD 1
+OVERSELL round 8 seat 0: 2 clients were told they hold it
+    client 2: RESERVE 0 2 -> OK HELD 0
+    client 12: RESERVE 0 12 -> OK HELD 0
 ```
 
 ### Race window

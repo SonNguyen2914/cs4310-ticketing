@@ -180,10 +180,19 @@ int main(int argc, char **argv)
         if (!w->reserve || !w->confirm)
             return 2;
     }
-    pthread_barrier_init(&start_barrier, NULL, (unsigned)nclients + 1);
-    pthread_barrier_init(&end_barrier, NULL, (unsigned)nclients + 1);
-    for (int i = 0; i < nclients; i++)
-        pthread_create(&workers[i].tid, NULL, worker_main, &workers[i]);
+    if (pthread_barrier_init(&start_barrier, NULL, (unsigned)nclients + 1) != 0 ||
+        pthread_barrier_init(&end_barrier, NULL, (unsigned)nclients + 1) != 0) {
+        fprintf(stderr, "pthread_barrier_init failed\n");
+        return 2;
+    }
+    for (int i = 0; i < nclients; i++) {
+        int rc = pthread_create(&workers[i].tid, NULL, worker_main, &workers[i]);
+        if (rc != 0) {
+            /* threads already started would wait on the barrier forever */
+            fprintf(stderr, "pthread_create: %s\n", strerror(rc));
+            exit(2);
+        }
+    }
 
     long grants = 0, oversold_seats = 0, extra_grants = 0, double_sold = 0;
     long server_double = 0, rounds_with_oversell = 0;
@@ -255,6 +264,7 @@ int main(int argc, char **argv)
     printf("oversold_seats=%ld extra_grants=%ld rounds_with_oversell=%ld "
            "seats_confirmed_twice=%ld server_double_grants=%ld\n",
            oversold_seats, extra_grants, rounds_with_oversell, double_sold, server_double);
+    printf("oversells_per_10k_attempts=%.2f\n", attempts ? extra_grants * 10000.0 / attempts : 0.0);
     printf("time=%.3f s reserve_ops_per_s=%.0f mean_reserve_latency_us=%.1f\n",
            busy_us / 1e6, lat_n / (busy_us / 1e6), lat_n ? lat_sum / lat_n : 0.0);
     printf("RESULT: %s\n", failed ? "ERROR (connection failed)"
@@ -262,8 +272,11 @@ int main(int argc, char **argv)
 
     write_all(admin, "QUIT\n", 5);
     close(admin);
-    for (int i = 0; i < nclients; i++)
+    for (int i = 0; i < nclients; i++) {
         close(workers[i].fd);
+        free(workers[i].reserve);
+        free(workers[i].confirm);
+    }
     if (transcript)
         fclose(transcript);
     pthread_barrier_destroy(&start_barrier);
