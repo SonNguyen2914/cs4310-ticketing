@@ -1,6 +1,4 @@
 {
-  "buildCommand": "",
-  "outputDirectory": "public",
   "functions": {
     "api/run.js": { "includeFiles": "bin/**", "maxDuration": 60, "memory": 2048 }
   }

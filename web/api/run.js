@@ -129,7 +129,7 @@ function converse(port, lines) {
 
 function parse(text) {
   const kv = {};
-  for (const m of text.matchAll(/([a-z_]+)=([0-9.]+)/g)) if (!(m[1] in kv)) kv[m[1]] = Number(m[2]);
+  for (const m of text.matchAll(/([a-z0-9_]+)=([0-9.]+)/g)) if (!(m[1] in kv)) kv[m[1]] = Number(m[2]);
   const r = text.match(/^RESULT: (.*)$/m);
   const sm = text.match(/^SEATMAP (\S+)$/m);
   return { kv, result: r ? r[1] : null, seatmap: sm ? sm[1] : null };
