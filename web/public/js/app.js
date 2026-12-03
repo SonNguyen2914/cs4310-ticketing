@@ -4,7 +4,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const num = (x) => Number(x || 0).toLocaleString('en-US', { maximumFractionDigits: 1 });
-const LIVE = ((window.GATEFOLD && window.GATEFOLD.live) || '') + '/live/';
+const LIVE = ((window.RACETIX && window.RACETIX.live) || '') + '/live/';
 const EVENT = { artist: 'ILLENIUM', tour: 'ODYSSEY at Sphere', when: '2026 residency', where: 'Sphere, Las Vegas' };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -318,7 +318,7 @@ function route() {
   const name = { '#/rush': 'rush', '#/tickets': 'tickets' }[location.hash] || 'event';
   for (const v of ['event', 'rush', 'tickets']) $('#view-' + v).hidden = v !== name;
   $$('.nav a').forEach((a) => (a.dataset.nav === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  document.title = { event: 'ILLENIUM · ODYSSEY at Sphere · Gatefold demo', rush: 'On-sale rush · Gatefold demo', tickets: 'My tickets · Gatefold demo' }[name];
+  document.title = { event: 'ILLENIUM · ODYSSEY at Sphere · RaceTix demo', rush: 'On-sale rush · RaceTix demo', tickets: 'My tickets · RaceTix demo' }[name];
   if (name === 'rush' && venue) setupRush();
   for (const d of ['#done', '#eng']) if ($(d).open) $(d).close();
   window.scrollTo(0, 0);
