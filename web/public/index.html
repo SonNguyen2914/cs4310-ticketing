@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Box Office Race Lab</title>
+<meta name="description" content="A concurrent concert ticketing server in C with pthreads, run live: oversell, hold timer, deadlock and livelock, broken and fixed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='8' width='26' height='16' rx='3' fill='%23e0533d'/%3E%3Ccircle cx='3' cy='16' r='3' fill='white'/%3E%3Ccircle cx='29' cy='16' r='3' fill='white'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <div class="brand">
+      <span class="ticket-mark" aria-hidden="true"></span>
+      <div>
+        <div class="brand-name">Box Office Race Lab</div>
+        <div class="brand-sub">CS4310 Operating Systems · Project 4 + Project 7</div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Demos">
+      <button role="tab" data-tab="buy" aria-selected="true">Buy a ticket</button>
+      <button role="tab" data-tab="race">Same-seat race</button>
+      <button role="tab" data-tab="rush">50,000 buyers</button>
+      <button role="tab" data-tab="hold">Hold timer</button>
+      <button role="tab" data-tab="groups">Group seats</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <h1>Sell 5,000 seats to 50,000 buyers in one second, and never sell a seat twice.</h1>
+    <p>Every button on this page starts the team's real C server (pthreads and C11 atomics, one
+      thread per connection) on a fresh process in the cloud, points one of the real load
+      generators at it, and shows what came back. Nothing is simulated in the browser.
+      Each bug has a <b>broken</b> build that shows the failure and <b>fixed</b> builds that do not.</p>
+  </section>
+
+  <!-- 1. Buy -->
+  <section class="panel" id="tab-buy" role="tabpanel">
+    <div class="panel-head">
+      <div>
+        <h2>Buy a ticket</h2>
+        <p class="lede">You are client 1 talking to a 16-seat server over its line protocol (milestone 1).
+          Pick a seat to reserve it, then confirm or cancel. Your session is replayed on a fresh
+          server for every click, so nobody else can take your seat.</p>
+      </div>
+      <label class="field">Server build
+        <select id="buy-build">
+          <option value="cas">server-cas (compare-and-swap)</option>
+          <option value="mutex">server-mutex</option>
+          <option value="broken">server-broken (no protection)</option>
+          <option value="single">single-threaded (M1, -s)</option>
+        </select>
+      </label>
+    </div>
+    <div class="buy-grid">
+      <div>
+        <div class="stage">STAGE</div>
+        <div class="seats16" id="seats16"></div>
+        <div class="legend">
+          <span><i class="sw free"></i>free</span>
+          <span><i class="sw held"></i>held by you</span>
+          <span><i class="sw sold"></i>sold to you</span>
+        </div>
+        <div class="row gap">
+          <button class="btn" id="buy-confirm" disabled>Confirm held seats</button>
+          <button class="btn ghost" id="buy-cancel" disabled>Cancel held seats</button>
+          <button class="btn ghost" id="buy-reset">Start over</button>
+        </div>
+        <form class="cmd" id="buy-form" autocomplete="off">
+          <input id="buy-input" placeholder="or type a command, e.g. SEAT 4 or STATUS" aria-label="Protocol command">
+          <button class="btn ghost" type="submit">Send</button>
+        </form>
+      </div>
+      <div>
+        <div class="log-title">Protocol log <span class="muted">(request → reply)</span></div>
+        <ol class="log" id="buy-log"><li class="muted">Pick a seat to send your first RESERVE.</li></ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Race -->
+  <section class="panel" id="tab-race" role="tabpanel" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>Same-seat race <span class="tag">M2 · M3</span></h2>
+        <p class="lede">Many clients wait at a <code>pthread_barrier_t</code>, then all send
+          <code>RESERVE</code> for the same seat at the same instant. The broken map checks
+          "is it free?" and then writes "held", so two threads can both pass the check.
+          Count how many clients were told <code>OK HELD</code> for one seat.</p>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="seg" data-name="build" id="race-build">
+        <button data-v="broken" class="on">broken</button><button data-v="mutex">mutex</button><button data-v="cas">CAS</button>
+      </div>
+      <label class="field small">Clients <output id="race-c-out">16</output>
+        <input type="range" id="race-c" min="2" max="32" value="16">
+      </label>
+      <label class="field small">Rounds <output id="race-r-out">50</output>
+        <input type="range" id="race-r" min="1" max="200" value="50">
+      </label>
+      <label class="check"><input type="checkbox" id="race-delay" checked> demo delay (100 µs at the race point)</label>
+      <button class="btn run" data-run="race">Run</button>
+    </div>
+    <div class="result" id="race-result"></div>
+  </section>
+
+  <!-- 3. Rush -->
+  <section class="panel" id="tab-rush" role="tabpanel" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>50,000 buyers, 5,000 seats <span class="tag">the handout's scenario</span></h2>
+        <p class="lede">50,000 buyers over 128 connections each try random seats until they get one
+          (up to 8 tries). Exactly 5,000 tickets may be issued. Each square below is one seat.</p>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="seg" id="rush-build">
+        <button data-v="broken" class="on">broken</button><button data-v="mutex">mutex</button><button data-v="cas">CAS</button>
+      </div>
+      <label class="check"><input type="checkbox" id="rush-delay" checked> demo delay</label>
+      <button class="btn run" data-run="rush">Open the box office</button>
+    </div>
+    <div class="rush-wrap">
+      <canvas id="rush-map" width="1000" height="500" aria-label="Seat map of 5,000 seats"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--empty)"></i>not sold</span>
+        <span><i class="sw" style="background:var(--ok)"></i>sold once</span>
+        <span><i class="sw" style="background:var(--warn)"></i>two buyers told OK HELD</span>
+        <span><i class="sw" style="background:var(--bad)"></i>sold to two buyers</span>
+      </div>
+    </div>
+    <div class="result" id="rush-result"></div>
+  </section>
+
+  <!-- 4. Hold -->
+  <section class="panel" id="tab-hold" role="tabpanel" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>Hold timer <span class="tag">M4</span></h2>
+        <p class="lede">An unconfirmed hold goes back on sale when it expires (5 s in production,
+          20 ms here so the race comes up often). Clients confirm right around the deadline.
+          The broken timer reads "held and expired?" and then frees the seat in a separate step,
+          so a <code>CONFIRM</code> that lands in between is told <code>OK SOLD</code>
+          and then loses the seat. The fix frees it with one compare-and-swap.</p>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="seg" id="hold-build">
+        <button data-v="holdrace" class="on">broken timer</button><button data-v="cas">CAS</button><button data-v="mutex">mutex</button>
+      </div>
+      <label class="check"><input type="checkbox" id="hold-delay" checked> demo delay</label>
+      <button class="btn run" data-run="hold">Run</button>
+    </div>
+    <div class="result" id="hold-result"></div>
+  </section>
+
+  <!-- 5. Groups -->
+  <section class="panel" id="tab-groups" role="tabpanel" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>Group seats: deadlock and livelock <span class="tag">M5 · M6 · M7</span></h2>
+        <p class="lede"><code>GROUP</code> asks for 4 seats at once: all or nothing. Eight clients
+          ask for overlapping groups from the same 8 seats, half of them listing seats upward and
+          half downward. Locking one mutex per seat in request order deadlocks; trylock without
+          backoff can livelock.</p>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="seg wrapseg" id="groups-build">
+        <button data-v="deadlock" class="on">request order</button><button data-v="watchdog">+ watchdog</button><button data-v="livelock">trylock, no backoff</button><button data-v="lockorder">lock ordering</button><button data-v="backoff">trylock + backoff</button><button data-v="mutex">global lock</button><button data-v="cas">CAS claim</button>
+      </div>
+      <label class="check"><input type="checkbox" id="groups-delay"> demo delay</label>
+      <button class="btn run" data-run="groups">Run</button>
+    </div>
+    <p class="hint" id="groups-hint"></p>
+    <div class="result" id="groups-result"></div>
+  </section>
+
+  <section class="about">
+    <h2>How it works</h2>
+    <div class="cols">
+      <div>
+        <h3>The server</h3>
+        <p>A C11 TCP server: one detached <code>pthread</code> per connection and a line protocol
+          (<code>RESERVE</code>, <code>CONFIRM</code>, <code>CANCEL</code>, <code>GROUP</code>,
+          <code>STATUS</code>). Only the seat map or the group-locking strategy changes between
+          builds. The server keeps its own audit with atomics, so it reports a double grant even
+          when the seat map under test is broken.</p>
+      </div>
+      <div>
+        <h3>The fixes</h3>
+        <p><b>Mutex:</b> one lock around the seat map. <b>CAS:</b> each seat is one 64-bit atomic
+          word (<code>expires&lt;&lt;32 | holder&lt;&lt;2 | state</code>), and a reserve is one
+          <code>compare_exchange</code> from FREE. <b>Lock ordering:</b> lock group seats in increasing
+          number, so no cycle can form. <b>Backoff:</b> a random sleep that doubles after each failed try.</p>
+      </div>
+      <div>
+        <h3>Why the demo delay</h3>
+        <p>Natural races are a few nanoseconds wide and need two server threads running at once.
+          The demo delay is a 100 µs sleep at each race point, compiled into every build alike,
+          broken and fixed. The fixed builds stay correct with it; that is the point.
+          <span id="machine-note"></span></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  CS4310, Cal Poly Pomona · Concert ticketing server (Project 4) with the deadlock extension (Project 7) ·
+  C11, pthreads and <code>&lt;stdatomic.h&gt;</code> only
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

@@ -255,6 +255,24 @@ strategy's retry loop sleeps a random, growing time between attempts (see the
 comment in `fixed/trylock-backoff/strategy.c`). The only spinning loop is in
 `broken/livelock/strategy.c`, which is the livelock bug being demonstrated.
 
+## Web demo (cs4310.namson.dev)
+
+`web/` is a small web app that runs the real builds in the cloud (Vercel).
+Each button starts a fresh server process from this repo on a random loopback
+port, runs one of the load generators against it, and returns the output: the
+same-seat race (M2/M3), the 50,000-buyer rush with a 5,000-seat map, the hold
+timer (M4), and the group demos (deadlock, watchdog, livelock and the fixes).
+"Buy a ticket" talks to a 16-seat server over the line protocol.
+
+    web/build-bins.sh        # static x86-64 binaries into web/bin/ (needs Docker)
+    docker run --rm --platform linux/amd64 -p 8310:8310 -v "$PWD/web":/app -w /app \
+        node:22-slim node dev-server.js          # local copy at http://localhost:8310
+    cd web && npx vercel deploy --prod           # deploy
+
+The function is `web/api/run.js`; the page is `web/public/`. The cloud machine
+has 2 vCPUs, so the demo-delay builds are the reliable way to show the races
+there, as on our own machine.
+
 ## Machine
 
 | | |

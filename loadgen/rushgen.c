@@ -15,6 +15,9 @@
  *   - SOLD TWICE:  more than one buyer was told OK SOLD for the same seat
  *   - tickets issued (OK SOLD replies) vs. the server's own sold count and its
  *     double_grants / double_sales audit
+ * With -m it also prints "SEATMAP " and one digit per seat: how many buyers
+ * were told OK SOLD for it (9 means 9 or more), or 'h' if two buyers were told
+ * OK HELD but at most one CONFIRM succeeded. The web demo draws this.
  *
  * Exit: 0 = no oversell, 1 = oversell seen, 2 = error.
  */
@@ -104,6 +107,8 @@ static void *worker_main(void *arg)
     return NULL;
 }
 
+static int seatmap_out; /* -m: print one digit per seat (tickets issued, 9 = 9+) */
+
 static long status_field(const char *reply, const char *key)
 {
     const char *p = strstr(reply, key);
@@ -113,7 +118,7 @@ static long status_field(const char *reply, const char *key)
 int main(int argc, char **argv)
 {
     int opt;
-    while ((opt = getopt(argc, argv, "h:p:c:n:b:k:")) != -1) {
+    while ((opt = getopt(argc, argv, "h:p:c:n:b:k:m")) != -1) {
         switch (opt) {
         case 'h': host = optarg; break;
         case 'p': port = atoi(optarg); break;
@@ -121,9 +126,10 @@ int main(int argc, char **argv)
         case 'n': nseats = atoi(optarg); break;
         case 'b': nbuyers = atoi(optarg); break;
         case 'k': tries = atoi(optarg); break;
+        case 'm': seatmap_out = 1; break;
         default:
             fprintf(stderr, "usage: %s [-h host] [-p port] [-c connections] [-n seats]\n"
-                            "          [-b buyers] [-k tries_per_buyer]\n", argv[0]);
+                            "          [-b buyers] [-k tries_per_buyer] [-m]\n", argv[0]);
             return 2;
         }
     }
@@ -210,6 +216,17 @@ int main(int argc, char **argv)
            oversold, extra, sold_twice, srv_dg, srv_ds, gave_up);
     int bad = oversold || sold_twice || srv_dg > 0 || srv_ds > 0 || tickets > nseats ||
               (srv_sold >= 0 && tickets != srv_sold);
+    if (seatmap_out) {
+        printf("SEATMAP ");
+        for (int s = 0; s < nseats; s++) {
+            int n = atomic_load(&sold_n[s]);
+            if (n <= 1 && atomic_load(&held_n[s]) > 1)
+                putchar('h'); /* granted twice, but only one CONFIRM got OK SOLD */
+            else
+                putchar('0' + (n > 9 ? 9 : n));
+        }
+        putchar('\n');
+    }
     printf("RESULT: %s\n", failed ? "ERROR (connection failed)" : bad ? "OVERSELL" : "no oversell");
 
     write_all(admin, "QUIT\n", 5);

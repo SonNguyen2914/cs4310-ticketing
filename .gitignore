@@ -3,3 +3,4 @@ build/
 *.o
 bench/results/raw/
 bench/results/rush-test.csv
+web/.vercel
