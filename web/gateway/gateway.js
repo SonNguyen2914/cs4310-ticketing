@@ -244,10 +244,17 @@ function createGateway(opts = {}) {
   }
 
   /* ---- limits ---- */
+  let shapeLogs = 4;
   function ipOf(req) {
     if (TRUST_PROXY) {
+      const real = String(req.headers['x-real-ip'] || '').trim();
       const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
-      if (xff.length) return xff[xff.length - 1];   // the entry our own proxy added
+      if (shapeLogs > 0) { // header shape only (no addresses), to confirm how the host's proxy reports clients
+        shapeLogs--;
+        console.log(`proxy headers: x-forwarded-for entries=${xff.length} x-real-ip=${!real ? 'none' : real === xff[0] ? 'first' : real === xff[xff.length - 1] ? 'last' : 'other'} test-address: real=${real === '203.0.113.9'} xff=${xff.map((x) => (x === '203.0.113.9' ? 'T' : '.')).join('')}`);
+      }
+      if (real) return real;                        // set by the host's proxy
+      if (xff.length) return xff[xff.length - 1];   // the entry the nearest proxy added
     }
     return req.socket.remoteAddress || '?';
   }

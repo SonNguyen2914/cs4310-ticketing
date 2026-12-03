@@ -282,7 +282,13 @@ docker run --rm --platform linux/amd64 -p 8310:8310 -v "$PWD/web":/app -w /app \
     node:22-slim node dev-server.js     # everything on http://localhost:8310
 docker build -f web/gateway/Dockerfile -t cs4310-gateway .   # production gateway image
 cd web && npx vercel deploy --prod      # the page and /api/run (deploy by hand, not from Git)
+railway up --service gateway --ci       # the gateway, from the repo root (Railway project cs4310-ticketing)
 ```
+
+The page is on Vercel; the gateway runs on Railway (service `gateway`, built
+from `web/gateway/Dockerfile` via the service variable
+`RAILWAY_DOCKERFILE_PATH`). `web/public/config.js` holds the gateway's address
+and the Dockerfile lists the origins allowed to call it.
 
 ## Machine
 

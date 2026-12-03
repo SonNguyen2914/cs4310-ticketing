@@ -19,7 +19,9 @@ WORKDIR /app
 COPY --from=build /src/bin/server-cas /app/server-cas
 COPY web/gateway/gateway.js web/gateway/server.js /app/gateway/
 COPY web/public/venue.json /app/public/venue.json
-ENV TICKET_SERVER_BIN=/app/server-cas PORT=8080 TRUST_PROXY=1 NODE_ENV=production
+# The page is served from this origin; browsers there may call the gateway.
+ENV TICKET_SERVER_BIN=/app/server-cas PORT=8080 TRUST_PROXY=1 NODE_ENV=production \
+    ALLOWED_ORIGINS=https://cs4310.namson.dev,https://cs4310-ticketing.vercel.app
 USER node
 EXPOSE 8080
 CMD ["node", "gateway/server.js"]
