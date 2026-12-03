@@ -7,6 +7,9 @@
  *   GROUP <client> <s1> <s2> ...   -> OK GROUP <n>     | TAKEN GROUP
  *                                     (all seats held, or none; 2..16 seats)
  *   SEAT <seat>                    -> OK SEAT <seat> <FREE|HELD|SOLD> <holder>
+ *   MAP                            -> OK MAP <one letter per seat: F, H or S>
+ *                                     (read-only snapshot; seats are read one
+ *                                     at a time, so it is not one instant)
  *   STATUS                         -> OK seats=N free=F held=H sold=S
  *                                     double_grants=D double_sales=X
  *                                     expired=E retries=R
@@ -219,6 +222,22 @@ static int handle_line(const char *line, char *out, size_t outsz)
         snprintf(out, outsz, "OK SEAT %d %s %d\n", seat, names[st & 3], holder);
         return 1;
     }
+    if (strcmp(cmd, "MAP") == 0) {
+        int n = seatmap_size(), st, holder;
+        if (outsz < (size_t)n + 16) {
+            snprintf(out, outsz, "ERR map too large\n");
+            return 1;
+        }
+        size_t k = (size_t)snprintf(out, outsz, "OK MAP ");
+        for (int i = 0; i < n; i++) {
+            if (seat_get(i, &st, &holder) != SEAT_OK)
+                st = 3;
+            out[k++] = "FHS?"[st & 3];
+        }
+        out[k++] = '\n';
+        out[k] = '\0';
+        return 1;
+    }
     if (strcmp(cmd, "STATUS") == 0) {
         int f, h, so;
         seatmap_counts(&f, &h, &so);
@@ -246,7 +265,7 @@ static int handle_line(const char *line, char *out, size_t outsz)
 static void serve_connection(int fd)
 {
     struct linebuf lb;
-    char line[LINE_MAX_LEN], reply[LINE_MAX_LEN];
+    char line[LINE_MAX_LEN], reply[MAX_SEATS + 32]; /* MAP needs one byte per seat */
 
     linebuf_init(&lb, fd);
     while (read_line(&lb, line, sizeof line) >= 0) {
