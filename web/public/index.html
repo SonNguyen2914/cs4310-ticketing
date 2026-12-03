@@ -6,20 +6,62 @@
 <title>ILLENIUM · ODYSSEY at Sphere · RaceTix demo</title>
 <meta name="description" content="A demo box office: pick seats on a map of Sphere for ILLENIUM's ODYSSEY. Not real tickets.">
 <meta name="theme-color" content="#101114">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M9 10h14v4a2 2 0 0 0 0 4v4H9v-4a2 2 0 0 0 0-4z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b54e8'/%3E%3Cg fill='%23fff'%3E%3Crect x='18' y='7' width='6' height='6'/%3E%3Crect x='12' y='13' width='6' height='6'/%3E%3Crect x='18' y='19' width='6' height='6'/%3E%3C/g%3E%3Cg stroke='%23fff' stroke-width='3' stroke-linecap='round' opacity='.8'%3E%3Cline x1='5' y1='10' x2='12' y2='10'/%3E%3Cline x1='5' y1='22' x2='12' y2='22'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 <script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script>try { if (sessionStorage.getItem('rt-splash')) document.documentElement.classList.add('no-splash'); else sessionStorage.setItem('rt-splash', '1'); } catch (e) {}</script>
 </head>
 <body>
+<div id="splash" aria-hidden="true">
+    <svg class="logo play" viewBox="0 0 220 64" aria-hidden="true" focusable="false">
+      <g transform="skewX(-16)">
+        <g class="lg-lines">
+          <line x1="24" y1="20" x2="44" y2="20"/>
+          <line x1="33" y1="32" x2="44" y2="32" opacity=".7"/>
+          <line x1="30" y1="44" x2="44" y2="44" opacity=".4"/>
+        </g>
+        <g class="lg-ticket">
+          <path d="M58 8H210a6 6 0 0 1 6 6V26a6 6 0 0 0 0 12V50a6 6 0 0 1-6 6H58a6 6 0 0 1-6-6V38a6 6 0 0 0 0-12V14a6 6 0 0 1 6-6Z" fill="#5b54e8"/>
+          <line class="lg-perf" x1="174" y1="12" x2="174" y2="52"/>
+          <g class="lg-chk" fill="#fff"><rect x="180" y="14" width="6" height="6"/><rect x="192" y="14" width="6" height="6"/><rect x="186" y="20" width="6" height="6"/><rect x="198" y="20" width="6" height="6"/><rect x="180" y="26" width="6" height="6"/><rect x="192" y="26" width="6" height="6"/><rect x="186" y="32" width="6" height="6"/><rect x="198" y="32" width="6" height="6"/><rect x="180" y="38" width="6" height="6"/><rect x="192" y="38" width="6" height="6"/><rect x="186" y="44" width="6" height="6"/><rect x="198" y="44" width="6" height="6"/></g>
+          <text x="148" y="41" text-anchor="end" textLength="82" lengthAdjust="spacingAndGlyphs">RaceTi</text>
+          <line class="lg-x1" x1="152.5" y1="29" x2="163.5" y2="39"/>
+          <line class="lg-x2" x1="163.5" y1="29" x2="152.5" y2="39"/>
+        </g>
+      </g>
+    </svg>
+</div>
+<script>(function () { // opening animation: once per browser session, any tap skips it
+  var s = document.getElementById('splash'), gone = function () { if (s.parentNode) s.remove(); };
+  s.addEventListener('animationend', function (e) { if (e.animationName === 'splash-out') gone(); });
+  s.addEventListener('pointerdown', gone);
+  setTimeout(gone, 2800);
+})();</script>
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="top">
   <a class="brand" href="#/" aria-label="RaceTix home">
-    <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--accent)"/><path d="M9 10h14v4a2 2 0 0 0 0 4v4H9v-4a2 2 0 0 0 0-4z" fill="var(--on-accent)"/></svg>
-    <span>RaceTix</span>
+    <svg class="logo play" viewBox="0 0 220 64" aria-hidden="true" focusable="false">
+      <g transform="skewX(-16)">
+        <g class="lg-lines">
+          <line x1="24" y1="20" x2="44" y2="20"/>
+          <line x1="33" y1="32" x2="44" y2="32" opacity=".7"/>
+          <line x1="30" y1="44" x2="44" y2="44" opacity=".4"/>
+        </g>
+        <g class="lg-ticket">
+          <path d="M58 8H210a6 6 0 0 1 6 6V26a6 6 0 0 0 0 12V50a6 6 0 0 1-6 6H58a6 6 0 0 1-6-6V38a6 6 0 0 0 0-12V14a6 6 0 0 1 6-6Z" fill="#5b54e8"/>
+          <line class="lg-perf" x1="174" y1="12" x2="174" y2="52"/>
+          <g class="lg-chk" fill="#fff"><rect x="180" y="14" width="6" height="6"/><rect x="192" y="14" width="6" height="6"/><rect x="186" y="20" width="6" height="6"/><rect x="198" y="20" width="6" height="6"/><rect x="180" y="26" width="6" height="6"/><rect x="192" y="26" width="6" height="6"/><rect x="186" y="32" width="6" height="6"/><rect x="198" y="32" width="6" height="6"/><rect x="180" y="38" width="6" height="6"/><rect x="192" y="38" width="6" height="6"/><rect x="186" y="44" width="6" height="6"/><rect x="198" y="44" width="6" height="6"/></g>
+          <text x="148" y="41" text-anchor="end" textLength="82" lengthAdjust="spacingAndGlyphs">RaceTi</text>
+          <line class="lg-x1" x1="152.5" y1="29" x2="163.5" y2="39"/>
+          <line class="lg-x2" x1="163.5" y1="29" x2="152.5" y2="39"/>
+        </g>
+      </g>
+    </svg>
+    <svg class="logo-sm" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#5b54e8"/><g fill="#fff"><rect x="18" y="7" width="6" height="6"/><rect x="12" y="13" width="6" height="6"/><rect x="18" y="19" width="6" height="6"/></g><g stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"><line x1="5" y1="10" x2="12" y2="10"/><line x1="5" y1="22" x2="12" y2="22"/></g></svg>
   </a>
   <nav class="nav" aria-label="Main">
     <a href="#/" data-nav="event">Event</a>
