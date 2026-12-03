@@ -149,6 +149,13 @@ async function best(section, btn = $('#best')) {
   } else if (j.reason === 'none') toast(section === 'GA' ? 'The floor is sold out.' : qty > 1 ? `No ${qty} seats together there. Try fewer, or another price.` : 'Nothing left there. Try another price.');
   else fail(j);
 }
+async function releaseAll() {
+  const ids = [...mine.keys()];
+  if (!ids.length) return;
+  mine.clear(); map.mine = new Set(); map.draw(); renderCart();
+  applyMine(await live('release', { seats: ids }));
+  toast(`${plural(ids.length, 'ticket', 'tickets')} released`);
+}
 async function checkout() {
   const btn = $('#checkout'); busy(btn, true);
   const j = await live('checkout', {});
@@ -205,6 +212,21 @@ function renderTickets() {
   $('#tickets').innerHTML = tickets.length ? tickets.map(ticketCard).join('')
     : '<div class="empty"><b>No tickets yet</b>Pick seats on the event page and they will show up here.</div>';
   const c = $('#tix-count'); c.hidden = !tickets.length; c.textContent = tickets.length;
+  $('#clear-tickets').hidden = !tickets.length; armClear(false);
+}
+let clearTimer = 0;
+function armClear(on) {
+  const b = $('#clear-tickets');
+  clearTimeout(clearTimer);
+  b.classList.toggle('danger', on);
+  b.textContent = on ? `Tap again to clear ${plural(tickets.length, 'ticket', 'tickets')}` : 'Clear tickets';
+  if (on) clearTimer = setTimeout(() => armClear(false), 4000);
+}
+function clearTickets() {
+  const b = $('#clear-tickets');
+  if (!b.classList.contains('danger')) { armClear(true); return; }
+  tickets = []; store.set('gf-tickets-sphere', tickets); renderTickets();
+  toast('Tickets cleared from this browser.');
 }
 
 /* ---------- list view ---------- */
@@ -365,6 +387,8 @@ async function start() {
   $('#cart-list').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) onSeat(Number(b.dataset.rm), 'mouse'); });
   $('#cart-head').addEventListener('click', () => { const open = $('#cart').classList.toggle('open'); $('#cart-head').setAttribute('aria-expanded', String(open)); });
   $('#checkout').addEventListener('click', checkout);
+  $('#release-all').addEventListener('click', releaseAll);
+  $('#clear-tickets').addEventListener('click', clearTickets);
   $('#done-close').addEventListener('click', () => $('#done').close());
   $('#rush-build').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) $$('#rush-build button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
   $('#rush-go').addEventListener('click', runRush);
