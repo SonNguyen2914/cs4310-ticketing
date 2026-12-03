@@ -1,15 +1,13 @@
 // /api/run - start one of the real C server builds on this machine, aim one
 // of the real load generators at it, and return what they printed.
 //
-// Every request gets a fresh server process on a random loopback port, so
-// visitors never share state. The binaries are the course code built as
-// static x86-64 Linux executables by web/build-bins.sh.
+// Every request gets a fresh server process on a random loopback port, so it
+// never touches the live sale. The demo, the build and the delay flag are
+// picked from fixed lists; nothing from the request reaches a command line.
 //
-//   GET /api/run?demo=race&build=broken&delay=1&clients=16&rounds=50
-//   GET /api/run?demo=rush&build=cas&delay=0
+//   GET /api/run?demo=rush&build=cas&delay=1      50,000 buyers, 5,000 seats
 //   GET /api/run?demo=hold&build=holdrace&delay=1
 //   GET /api/run?demo=groups&build=deadlock&delay=0
-//   POST /api/run {demo:"console", build:"cas", lines:["RESERVE 3 1", ...]}
 'use strict';
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -21,11 +19,9 @@ const SRC = path.join(__dirname, '..', 'bin');
 const BIN = path.join(os.tmpdir(), 'ticketing-bin');
 
 const BUILDS = {
-  race: ['broken', 'mutex', 'cas'],
   rush: ['broken', 'mutex', 'cas'],
   hold: ['holdrace', 'cas', 'mutex'],
   groups: ['deadlock', 'watchdog', 'livelock', 'lockorder', 'backoff', 'mutex', 'cas'],
-  console: ['broken', 'mutex', 'cas', 'single'],
 };
 
 // Copy the binaries to /tmp once per instance: the deployed bundle may not
@@ -44,11 +40,6 @@ function prepare() {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const int = (v, lo, hi, d) => {
-  const n = parseInt(v, 10);
-  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
-};
-
 function cpuTicks(pid) { // utime + stime of the server, in clock ticks (100 = 1 core-second)
   try {
     const f = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
@@ -100,30 +91,13 @@ function runTool(bin, args, timeoutMs) {
   });
 }
 
-// One TCP connection; send each line, wait for its one-line reply.
-function converse(port, lines) {
-  return new Promise((resolve, reject) => {
-    const s = net.connect(port, '127.0.0.1');
-    const replies = [];
+function status(port) { // STATUS on a fresh connection
+  return new Promise((resolve) => {
+    const s = net.connect(port, '127.0.0.1', () => s.write('STATUS\n'));
     let buf = '';
-    let i = 0;
-    const next = () => {
-      if (i >= lines.length) { s.end(); resolve(replies); return; }
-      s.write(lines[i++] + '\n');
-    };
-    s.setTimeout(3000, () => { s.destroy(); replies.push('(no reply within 3 s)'); resolve(replies); });
-    s.on('connect', next);
-    s.on('data', (d) => {
-      buf += d;
-      let k;
-      while ((k = buf.indexOf('\n')) >= 0) {
-        replies.push(buf.slice(0, k));
-        buf = buf.slice(k + 1);
-        next();
-      }
-    });
-    s.on('close', () => resolve(replies)); // e.g. after QUIT -> BYE
-    s.on('error', (e) => (replies.length ? resolve(replies) : reject(e)));
+    s.setTimeout(3000, () => { s.destroy(); resolve(null); });
+    s.on('data', (d) => { buf += d; if (buf.includes('\n')) { s.end('QUIT\n'); resolve(buf.split('\n')[0]); } });
+    s.on('error', () => resolve(null));
   });
 }
 
@@ -139,35 +113,22 @@ async function handle(q) {
   const demo = q.demo;
   if (!BUILDS[demo]) return { status: 400, body: { error: 'unknown demo' } };
   const build = BUILDS[demo].includes(q.build) ? q.build : BUILDS[demo][0];
-  const delay = String(q.delay) === '1' && demo !== 'console';
+  const delay = String(q.delay) === '1';
   const dir = path.join(BIN, delay ? 'window' : 'natural');
   const tool = (n) => path.join(BIN, 'natural', n);
   const H = ['-h', '127.0.0.1'];
-  let srvArgs, cmd, args, timeout = 20000;
+  const timeout = 30000;
+  let srvArgs, cmd, args;
 
-  if (demo === 'race') {
-    const c = int(q.clients, 2, 32, 16), r = int(q.rounds, 1, 200, 50), n = int(q.seats, 1, 4, 1);
-    srvArgs = ['-n', String(n)];
-    cmd = 'loadgen'; args = [...H, '-c', String(c), '-n', String(n), '-r', String(r)];
-  } else if (demo === 'rush') {
+  if (demo === 'rush') {
     srvArgs = ['-n', '5000'];
     cmd = 'rushgen'; args = [...H, '-b', '50000', '-n', '5000', '-c', '128', '-m'];
   } else if (demo === 'hold') {
     srvArgs = ['-n', '16', '-T', '20', '-P', '1'];
     cmd = 'holdgen'; args = [...H, '-c', '16', '-n', '16', '-r', '20', '-k', '4', '-T', '20'];
-  } else if (demo === 'groups') {
+  } else { // groups
     srvArgs = ['-n', '64'];
     cmd = 'groupgen'; args = [...H, '-c', '8', '-n', '8', '-g', '4', '-r', delay ? '10' : '100', '-k', '10', '-w', '3'];
-  } else { // console
-    const lines = (Array.isArray(q.lines) ? q.lines : []).slice(0, 60)
-      .map((l) => String(l).replace(/[^A-Za-z0-9 ]/g, '').slice(0, 80).trim()).filter(Boolean);
-    const single = build === 'single';
-    const s = await startServer(path.join(dir, 'server-' + (single ? 'cas' : build)),
-      ['-n', '16', ...(single ? ['-s'] : [])]);
-    try {
-      const replies = await converse(s.port, lines);
-      return { status: 200, body: { demo, build, lines, replies } };
-    } finally { s.proc.kill('SIGKILL'); }
   }
 
   const binName = 'server-' + build;
@@ -181,10 +142,7 @@ async function handle(q) {
     const a = cpuTicks(s.proc.pid); await sleep(2000); const b = cpuTicks(s.proc.pid);
     if (a != null && b != null) stuckTicks = b - a;
   }
-  let status = null;
-  if (!/STUCK/.test(run.out)) {
-    try { status = (await converse(s.port, ['STATUS']))[0]; } catch { /* ignore */ }
-  }
+  const statusLine = /STUCK/.test(run.out) ? null : await status(s.port);
   await sleep(200);
   s.proc.kill('SIGKILL');
   const srvOut = s.output();
@@ -195,7 +153,7 @@ async function handle(q) {
       demo, build, delay,
       command: `${binName}${delay ? ' (demo delay)' : ''} ${srvArgs.join(' ')}  |  ${cmd} ${args.filter((a, i) => a !== '-h' && args[i - 1] !== '-h').join(' ')}`,
       output: run.out, server_output: srvOut.slice(0, 8000), exit: run.code, ms: run.ms,
-      result: p.result, kv: p.kv, seatmap: p.seatmap, status_line: status,
+      result: p.result, kv: p.kv, seatmap: p.seatmap, status_line: statusLine,
       server_cpu_ticks: c0 != null && c1 != null ? c1 - c0 : null, stuck_cpu_ticks_2s: stuckTicks,
       server_threads: { before: th0, after: th1 },
       machine: { cpus: os.cpus().length, kernel: os.release(), arch: os.arch() },
@@ -203,15 +161,18 @@ async function handle(q) {
   };
 }
 
+let running = 0; // runs in flight on this instance: more than two at once would only measure each other
+
 module.exports = async (req, res) => {
+  if (req.method !== 'GET') { res.status(405).json({ error: 'GET only' }); return; }
+  if (running >= 2) { res.setHeader('Retry-After', '5'); res.status(429).json({ error: 'busy' }); return; }
+  running++;
   try {
     prepare();
-    let q = req.query || {};
-    if (req.method === 'POST') q = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-    const { status, body } = await handle(q);
+    const { status, body } = await handle(req.query || {});
     res.setHeader('Cache-Control', 'no-store');
     res.status(status).json(body);
   } catch (e) {
     res.status(500).json({ error: String(e && e.message || e) });
-  }
+  } finally { running--; }
 };

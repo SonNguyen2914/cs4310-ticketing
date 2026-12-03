@@ -58,6 +58,8 @@ bench/          *_test.sh pass/fail tests, stress.sh, tsan_test.sh, deadlock_dem
                 seatbench.c (seat map without network), stuck_groups.gdb, results/
 report/         analysis.pdf = analysis.md + appendix.md + tables.md (make_pdf.py), NOTES.md
 docker/         Dockerfile for the Linux build environment
+web/            the web app: public/ (page, seat map), gateway/ (live sale), api/run.js (rush),
+                tools/make-venue.js (venue.json)
 linux           wrapper: run any command inside the Linux container
 ```
 
@@ -103,6 +105,7 @@ Protocol, one line per request and per reply:
 | `CANCEL <seat> <client>` | `OK FREE <seat>` / `NOTHOLDER <seat>` |
 | `GROUP <client> <s1> <s2> ...` | `OK GROUP <n>` / `TAKEN GROUP` (2–16 distinct seats, all or none) |
 | `SEAT <seat>` | `OK SEAT <seat> FREE\|HELD\|SOLD <holder>` |
+| `MAP` | `OK MAP FFHS...` one letter per seat (free, held, sold); read-only, used by the web app |
 | `STATUS` | `OK seats= free= held= sold= double_grants= double_sales= expired= retries=` |
 | `RESET` | `OK RESET` (admin: all seats free) |
 | `QUIT` | `BYE` |
@@ -255,23 +258,31 @@ strategy's retry loop sleeps a random, growing time between attempts (see the
 comment in `fixed/trylock-backoff/strategy.c`). The only spinning loop is in
 `broken/livelock/strategy.c`, which is the livelock bug being demonstrated.
 
-## Web demo (cs4310.namson.dev)
+## Web app (cs4310.namson.dev)
 
-`web/` is a small web app that runs the real builds in the cloud (Vercel).
-Each button starts a fresh server process from this repo on a random loopback
-port, runs one of the load generators against it, and returns the output: the
-same-seat race (M2/M3), the 50,000-buyer rush with a 5,000-seat map, the hold
-timer (M4), and the group demos (deadlock, watchdog, livelock and the fixes).
-"Buy a ticket" talks to a 16-seat server over the line protocol.
+`web/` is a ticket-buying site in front of the real server: an event page with
+a 5,000-seat arena map, hold-with-countdown, checkout and tickets.
 
-    web/build-bins.sh        # static x86-64 binaries into web/bin/ (needs Docker)
-    docker run --rm --platform linux/amd64 -p 8310:8310 -v "$PWD/web":/app -w /app \
-        node:22-slim node dev-server.js          # local copy at http://localhost:8310
-    cd web && npx vercel deploy --prod           # deploy
+- **Live sale.** `web/gateway/` runs one long-lived `server-cas -n 5000 -T 300000`
+  and is the only thing that talks to it. A seat click is `RESERVE`, "best
+  available" for several seats is `GROUP`, checkout is `CONFIRM`, removing a
+  seat is `CANCEL`, the map everyone sees is `MAP` (new read-only command,
+  one letter per seat), and holds end when the server's hold timer frees them.
+  Visitors cannot send raw commands; `RESET` is internal (new show after a
+  sell-out). Bot buyers use the same commands.
+- **On-sale rush and Engineering drawer.** `web/api/run.js` (a Vercel function)
+  starts a fresh broken or fixed build per request and runs `rushgen`,
+  `holdgen` or `groupgen` against it.
+- **Venue.** `node web/tools/make-venue.js` writes `web/public/venue.json`
+  (seat id = the server's seat number).
 
-The function is `web/api/run.js`; the page is `web/public/`. The cloud machine
-has 2 vCPUs, so the demo-delay builds are the reliable way to show the races
-there, as on our own machine.
+```
+web/build-bins.sh                       # static x86-64 binaries into web/bin/ (after any C change)
+docker run --rm --platform linux/amd64 -p 8310:8310 -v "$PWD/web":/app -w /app \
+    node:22-slim node dev-server.js     # everything on http://localhost:8310
+docker build -f web/gateway/Dockerfile -t cs4310-gateway .   # production gateway image
+cd web && npx vercel deploy --prod      # the page and /api/run (deploy by hand, not from Git)
+```
 
 ## Machine
 

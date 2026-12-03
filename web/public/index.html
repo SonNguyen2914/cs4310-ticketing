@@ -2,220 +2,166 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Box Office Race Lab</title>
-<meta name="description" content="A concurrent concert ticketing server in C with pthreads, run live: oversell, hold timer, deadlock and livelock, broken and fixed.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ostra Vale · Low Orbit Tour · Gatefold</title>
+<meta name="description" content="Pick your seats for Ostra Vale at Harborlight Arena. A free demo box office.">
+<meta name="theme-color" content="#101114">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M9 10h14v4a2 2 0 0 0 0 4v4H9v-4a2 2 0 0 0 0-4z' fill='white'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='8' width='26' height='16' rx='3' fill='%23e0533d'/%3E%3Ccircle cx='3' cy='16' r='3' fill='white'/%3E%3Ccircle cx='29' cy='16' r='3' fill='white'/%3E%3C/svg%3E">
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
+
 <header class="top">
-  <div class="wrap top-inner">
-    <div class="brand">
-      <span class="ticket-mark" aria-hidden="true"></span>
-      <div>
-        <div class="brand-name">Box Office Race Lab</div>
-        <div class="brand-sub">CS4310 Operating Systems · Project 4 + Project 7</div>
-      </div>
-    </div>
-    <nav class="tabs" role="tablist" aria-label="Demos">
-      <button role="tab" data-tab="buy" aria-selected="true">Buy a ticket</button>
-      <button role="tab" data-tab="race">Same-seat race</button>
-      <button role="tab" data-tab="rush">50,000 buyers</button>
-      <button role="tab" data-tab="hold">Hold timer</button>
-      <button role="tab" data-tab="groups">Group seats</button>
-    </nav>
-  </div>
+  <a class="brand" href="#/" aria-label="Gatefold home">
+    <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--accent)"/><path d="M9 10h14v4a2 2 0 0 0 0 4v4H9v-4a2 2 0 0 0 0-4z" fill="var(--on-accent)"/></svg>
+    <span>Gatefold</span>
+  </a>
+  <nav class="nav" aria-label="Main">
+    <a href="#/" data-nav="event">Event</a>
+    <a href="#/rush" data-nav="rush">On-sale rush</a>
+    <a href="#/tickets" data-nav="tickets">My tickets<span class="count" id="tix-count" hidden></span></a>
+  </nav>
+  <button class="icon-btn" id="theme" aria-label="Switch between light and dark">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2v14a7 7 0 0 1 0-14z"/></svg>
+  </button>
 </header>
 
-<main class="wrap">
-  <section class="intro">
-    <h1>Sell 5,000 seats to 50,000 buyers in one second, and never sell a seat twice.</h1>
-    <p>Every button on this page starts the team's real C server (pthreads and C11 atomics, one
-      thread per connection) on a fresh process in the cloud, points one of the real load
-      generators at it, and shows what came back. Nothing is simulated in the browser.
-      Each bug has a <b>broken</b> build that shows the failure and <b>fixed</b> builds that do not.</p>
-  </section>
-
-  <!-- 1. Buy -->
-  <section class="panel" id="tab-buy" role="tabpanel">
-    <div class="panel-head">
-      <div>
-        <h2>Buy a ticket</h2>
-        <p class="lede">You are client 1 talking to a 16-seat server over its line protocol (milestone 1).
-          Pick a seat to reserve it, then confirm or cancel. Your session is replayed on a fresh
-          server for every click, so nobody else can take your seat.</p>
+<main id="main">
+  <!-- ===== Event ===== -->
+  <section id="view-event" class="view">
+    <div class="event">
+      <div class="poster" aria-hidden="true"><span>OV</span></div>
+      <div class="event-text">
+        <p class="kicker">Low Orbit Tour</p>
+        <h1>Ostra Vale</h1>
+        <p class="meta"><span>Sat, Mar 13, 2027 · 8:00 PM</span><span>Harborlight Arena, Port Calder</span></p>
       </div>
-      <label class="field">Server build
-        <select id="buy-build">
-          <option value="cas">server-cas (compare-and-swap)</option>
-          <option value="mutex">server-mutex</option>
-          <option value="broken">server-broken (no protection)</option>
-          <option value="single">single-threaded (M1, -s)</option>
-        </select>
-      </label>
+      <div class="event-price"><span class="muted">Tickets</span><b>$39 – $189</b></div>
     </div>
-    <div class="buy-grid">
-      <div>
-        <div class="stage">STAGE</div>
-        <div class="seats16" id="seats16"></div>
-        <div class="legend">
-          <span><i class="sw free"></i>free</span>
-          <span><i class="sw held"></i>held by you</span>
-          <span><i class="sw sold"></i>sold to you</span>
+
+    <div class="banner" id="banner" role="status" hidden></div>
+
+    <div class="toolbar" role="group" aria-label="Find seats">
+      <div class="stepper" role="group" aria-label="Number of tickets">
+        <button id="qty-minus" aria-label="Fewer tickets">−</button>
+        <output id="qty" aria-live="polite">2 tickets</output>
+        <button id="qty-plus" aria-label="More tickets">+</button>
+      </div>
+      <button class="btn primary" id="best">Best available</button>
+      <div class="chips" id="tiers" role="group" aria-label="Price"></div>
+      <div class="seg" role="group" aria-label="View">
+        <button id="view-map" aria-pressed="true">Map</button>
+        <button id="view-list" aria-pressed="false">List</button>
+      </div>
+    </div>
+
+    <div class="stagewrap">
+      <div class="mapcol">
+        <div class="mapbox" id="mapbox">
+          <canvas id="map" tabindex="0" role="application" aria-describedby="map-help"
+            aria-label="Seat map. Arrow keys move between seats, Enter holds or releases a seat, plus and minus zoom."></canvas>
+          <p class="sr-only" id="map-help">Prefer a list? Use the List button to pick seats by section.</p>
+          <div class="skeleton" id="map-skel" aria-hidden="true"></div>
+          <div class="zoom" role="group" aria-label="Zoom">
+            <button id="z-in" aria-label="Zoom in">+</button>
+            <button id="z-out" aria-label="Zoom out">−</button>
+            <button id="z-fit" aria-label="Show whole venue"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+          </div>
+          <div class="legend" aria-hidden="true">
+            <span><i class="dot avail"></i>Available</span>
+            <span><i class="dot off"></i>Taken</span>
+            <span><i class="dot mine"></i>Yours</span>
+            <span><i class="dot sq"></i>Accessible</span>
+          </div>
+          <div class="tip" id="tip" hidden></div>
         </div>
-        <div class="row gap">
-          <button class="btn" id="buy-confirm" disabled>Confirm held seats</button>
-          <button class="btn ghost" id="buy-cancel" disabled>Cancel held seats</button>
-          <button class="btn ghost" id="buy-reset">Start over</button>
+        <div class="listbox" id="listbox" hidden></div>
+      </div>
+
+      <aside class="cart" id="cart" aria-label="Your order">
+        <div class="cart-empty" id="cart-empty">
+          <h2>Your seats</h2>
+          <p>Pick seats on the map, or use <b>Best available</b>.</p>
         </div>
-        <form class="cmd" id="buy-form" autocomplete="off">
-          <input id="buy-input" placeholder="or type a command, e.g. SEAT 4 or STATUS" aria-label="Protocol command">
-          <button class="btn ghost" type="submit">Send</button>
-        </form>
-      </div>
+        <div class="cart-full" id="cart-full" hidden>
+          <button class="cart-head" id="cart-head" aria-expanded="false" aria-controls="cart-body">
+            <span><b id="cart-count"></b><span class="timer" id="cart-timer" aria-live="off"></span></span>
+            <span class="cart-total" id="cart-total-top"></span>
+            <svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 15 6-6 6 6"/></svg>
+          </button>
+          <div class="cart-body" id="cart-body">
+            <ul class="cart-list" id="cart-list"></ul>
+            <div class="cart-sum"><span>Total</span><b id="cart-total"></b></div>
+            <p class="fine">Free demo. No payment, nothing to type in.</p>
+          </div>
+          <button class="btn primary big" id="checkout">Get tickets</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===== On-sale rush ===== -->
+  <section id="view-rush" class="view" hidden>
+    <div class="page-head">
       <div>
-        <div class="log-title">Protocol log <span class="muted">(request → reply)</span></div>
-        <ol class="log" id="buy-log"><li class="muted">Pick a seat to send your first RESERVE.</li></ol>
+        <h1>On-sale rush</h1>
+        <p class="muted">50,000 buyers hit this venue at once. Exactly 5,000 tickets should come out.</p>
+      </div>
+      <button class="btn" id="eng-open">Engineering</button>
+    </div>
+    <div class="toolbar">
+      <div class="seg" id="rush-build" role="group" aria-label="Server build">
+        <button data-v="broken" aria-pressed="true">No protection</button>
+        <button data-v="mutex" aria-pressed="false">Mutex</button>
+        <button data-v="cas" aria-pressed="false">Compare-and-swap</button>
+      </div>
+      <button class="btn primary" id="rush-go">Release 50,000 buyers</button>
+    </div>
+    <div class="rush-result" id="rush-result" role="status" aria-live="polite"><span class="muted">A private copy of the venue. The live sale is not touched.</span></div>
+    <div class="mapbox rush" id="rush-box">
+      <canvas id="rush-map" role="img" aria-label="Seat map of the rush result"></canvas>
+      <div class="legend" aria-hidden="true">
+        <span><i class="dot ok"></i>Sold once</span>
+        <span><i class="dot bad"></i>Sold twice</span>
+        <span><i class="dot warn"></i>Held by two buyers</span>
+        <span><i class="dot off"></i>Not sold</span>
       </div>
     </div>
   </section>
 
-  <!-- 2. Race -->
-  <section class="panel" id="tab-race" role="tabpanel" hidden>
-    <div class="panel-head">
-      <div>
-        <h2>Same-seat race <span class="tag">M2 · M3</span></h2>
-        <p class="lede">Many clients wait at a <code>pthread_barrier_t</code>, then all send
-          <code>RESERVE</code> for the same seat at the same instant. The broken map checks
-          "is it free?" and then writes "held", so two threads can both pass the check.
-          Count how many clients were told <code>OK HELD</code> for one seat.</p>
-      </div>
-    </div>
-    <div class="controls">
-      <div class="seg" data-name="build" id="race-build">
-        <button data-v="broken" class="on">broken</button><button data-v="mutex">mutex</button><button data-v="cas">CAS</button>
-      </div>
-      <label class="field small">Clients <output id="race-c-out">16</output>
-        <input type="range" id="race-c" min="2" max="32" value="16">
-      </label>
-      <label class="field small">Rounds <output id="race-r-out">50</output>
-        <input type="range" id="race-r" min="1" max="200" value="50">
-      </label>
-      <label class="check"><input type="checkbox" id="race-delay" checked> demo delay (100 µs at the race point)</label>
-      <button class="btn run" data-run="race">Run</button>
-    </div>
-    <div class="result" id="race-result"></div>
-  </section>
-
-  <!-- 3. Rush -->
-  <section class="panel" id="tab-rush" role="tabpanel" hidden>
-    <div class="panel-head">
-      <div>
-        <h2>50,000 buyers, 5,000 seats <span class="tag">the handout's scenario</span></h2>
-        <p class="lede">50,000 buyers over 128 connections each try random seats until they get one
-          (up to 8 tries). Exactly 5,000 tickets may be issued. Each square below is one seat.</p>
-      </div>
-    </div>
-    <div class="controls">
-      <div class="seg" id="rush-build">
-        <button data-v="broken" class="on">broken</button><button data-v="mutex">mutex</button><button data-v="cas">CAS</button>
-      </div>
-      <label class="check"><input type="checkbox" id="rush-delay" checked> demo delay</label>
-      <button class="btn run" data-run="rush">Open the box office</button>
-    </div>
-    <div class="rush-wrap">
-      <canvas id="rush-map" width="1000" height="500" aria-label="Seat map of 5,000 seats"></canvas>
-      <div class="legend">
-        <span><i class="sw" style="background:var(--empty)"></i>not sold</span>
-        <span><i class="sw" style="background:var(--ok)"></i>sold once</span>
-        <span><i class="sw" style="background:var(--warn)"></i>two buyers told OK HELD</span>
-        <span><i class="sw" style="background:var(--bad)"></i>sold to two buyers</span>
-      </div>
-    </div>
-    <div class="result" id="rush-result"></div>
-  </section>
-
-  <!-- 4. Hold -->
-  <section class="panel" id="tab-hold" role="tabpanel" hidden>
-    <div class="panel-head">
-      <div>
-        <h2>Hold timer <span class="tag">M4</span></h2>
-        <p class="lede">An unconfirmed hold goes back on sale when it expires (5 s in production,
-          20 ms here so the race comes up often). Clients confirm right around the deadline.
-          The broken timer reads "held and expired?" and then frees the seat in a separate step,
-          so a <code>CONFIRM</code> that lands in between is told <code>OK SOLD</code>
-          and then loses the seat. The fix frees it with one compare-and-swap.</p>
-      </div>
-    </div>
-    <div class="controls">
-      <div class="seg" id="hold-build">
-        <button data-v="holdrace" class="on">broken timer</button><button data-v="cas">CAS</button><button data-v="mutex">mutex</button>
-      </div>
-      <label class="check"><input type="checkbox" id="hold-delay" checked> demo delay</label>
-      <button class="btn run" data-run="hold">Run</button>
-    </div>
-    <div class="result" id="hold-result"></div>
-  </section>
-
-  <!-- 5. Groups -->
-  <section class="panel" id="tab-groups" role="tabpanel" hidden>
-    <div class="panel-head">
-      <div>
-        <h2>Group seats: deadlock and livelock <span class="tag">M5 · M6 · M7</span></h2>
-        <p class="lede"><code>GROUP</code> asks for 4 seats at once: all or nothing. Eight clients
-          ask for overlapping groups from the same 8 seats, half of them listing seats upward and
-          half downward. Locking one mutex per seat in request order deadlocks; trylock without
-          backoff can livelock.</p>
-      </div>
-    </div>
-    <div class="controls">
-      <div class="seg wrapseg" id="groups-build">
-        <button data-v="deadlock" class="on">request order</button><button data-v="watchdog">+ watchdog</button><button data-v="livelock">trylock, no backoff</button><button data-v="lockorder">lock ordering</button><button data-v="backoff">trylock + backoff</button><button data-v="mutex">global lock</button><button data-v="cas">CAS claim</button>
-      </div>
-      <label class="check"><input type="checkbox" id="groups-delay"> demo delay</label>
-      <button class="btn run" data-run="groups">Run</button>
-    </div>
-    <p class="hint" id="groups-hint"></p>
-    <div class="result" id="groups-result"></div>
-  </section>
-
-  <section class="about">
-    <h2>How it works</h2>
-    <div class="cols">
-      <div>
-        <h3>The server</h3>
-        <p>A C11 TCP server: one detached <code>pthread</code> per connection and a line protocol
-          (<code>RESERVE</code>, <code>CONFIRM</code>, <code>CANCEL</code>, <code>GROUP</code>,
-          <code>STATUS</code>). Only the seat map or the group-locking strategy changes between
-          builds. The server keeps its own audit with atomics, so it reports a double grant even
-          when the seat map under test is broken.</p>
-      </div>
-      <div>
-        <h3>The fixes</h3>
-        <p><b>Mutex:</b> one lock around the seat map. <b>CAS:</b> each seat is one 64-bit atomic
-          word (<code>expires&lt;&lt;32 | holder&lt;&lt;2 | state</code>), and a reserve is one
-          <code>compare_exchange</code> from FREE. <b>Lock ordering:</b> lock group seats in increasing
-          number, so no cycle can form. <b>Backoff:</b> a random sleep that doubles after each failed try.</p>
-      </div>
-      <div>
-        <h3>Why the demo delay</h3>
-        <p>Natural races are a few nanoseconds wide and need two server threads running at once.
-          The demo delay is a 100 µs sleep at each race point, compiled into every build alike,
-          broken and fixed. The fixed builds stay correct with it; that is the point.
-          <span id="machine-note"></span></p>
-      </div>
-    </div>
+  <!-- ===== My tickets ===== -->
+  <section id="view-tickets" class="view" hidden>
+    <div class="page-head"><div><h1>My tickets</h1><p class="muted">Kept in this browser only.</p></div></div>
+    <div class="tickets" id="tickets"></div>
   </section>
 </main>
 
-<footer class="wrap foot">
-  CS4310, Cal Poly Pomona · Concert ticketing server (Project 4) with the deadlock extension (Project 7) ·
-  C11, pthreads and <code>&lt;stdatomic.h&gt;</code> only
+<footer class="foot">
+  <p>Demo event: tickets are free and not valid anywhere. Some buyers are bots.</p>
+  <p>Runs on a C ticket server built for CS4310 at Cal Poly Pomona.</p>
 </footer>
-<script src="app.js"></script>
+
+<dialog class="modal" id="done" aria-labelledby="done-title">
+  <h2 id="done-title">You're going.</h2>
+  <p class="muted" id="done-sub"></p>
+  <div class="tickets" id="done-tickets"></div>
+  <div class="row-end"><a class="btn" href="#/tickets" id="done-all">My tickets</a><button class="btn primary" id="done-close">Done</button></div>
+</dialog>
+
+<dialog class="drawer" id="eng" aria-labelledby="eng-title">
+  <div class="drawer-head"><h2 id="eng-title">Engineering</h2><button class="icon-btn" id="eng-close" aria-label="Close">✕</button></div>
+  <p class="muted">Each button starts the real server build and a load generator, then shows what happened.</p>
+  <div id="eng-rows"></div>
+</dialog>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<div class="sr-only" id="live" aria-live="assertive"></div>
+<script src="config.js"></script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

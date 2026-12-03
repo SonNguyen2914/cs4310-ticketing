@@ -1,0 +1,376 @@
+import { SeatMap } from './seatmap.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const num = (x) => Number(x || 0).toLocaleString('en-US', { maximumFractionDigits: 1 });
+const LIVE = ((window.GATEFOLD && window.GATEFOLD.live) || '') + '/live/';
+const EVENT = { artist: 'Ostra Vale', tour: 'Low Orbit Tour', when: 'Sat, Mar 13, 2027 · 8:00 PM', where: 'Harborlight Arena, Port Calder' };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: keep going without it */ } },
+};
+
+let venue, map, rushMap;
+let token = store.get('gf-token', null);
+let tickets = store.get('gf-tickets', []);
+const mine = new Map();           // seat -> expiresAt (server clock)
+const pending = new Set();
+let skew = 0, round = 0, phase = 'starting', resetAt = 0, online = false, maxSeats = 8;
+let qty = 2, tiersOn = null;
+
+/* ---------- small UI helpers ---------- */
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  $('#toasts').append(t);
+  setTimeout(() => t.classList.add('out'), 3000); setTimeout(() => t.remove(), 3400);
+}
+const say = (msg) => { $('#live').textContent = ''; setTimeout(() => { $('#live').textContent = msg; }, 30); };
+const busy = (btn, on) => { btn.classList.toggle('busy', on); btn.disabled = on; };
+const shortSeat = (i) => `${i.level === 'Floor' ? i.sectionName : 'Sec ' + i.section} · Row ${i.row} · Seat ${i.num}`;
+const longSeat = (i) => `${i.sectionName}, row ${i.row}, seat ${i.num}, $${i.price}`;
+
+/* ---------- live API ---------- */
+async function newSession() {
+  const r = await fetch(LIVE + 'session', { method: 'POST' });
+  const j = await r.json();
+  if (!j.token) throw new Error(j.reason || 'session');
+  token = j.token; maxSeats = j.maxSeats || 8; store.set('gf-token', token);
+}
+async function live(route, body) {
+  const go = () => fetch(LIVE + route, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { Authorization: 'Bearer ' + token, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  try {
+    if (!token) await newSession();
+    let j = await (await go()).json();
+    if (j.reason === 'session') { await newSession(); mine.clear(); j = await (await go()).json(); }
+    return j;
+  } catch { return { ok: false, reason: 'unavailable' }; }
+}
+function fail(j) {
+  toast({
+    slow_down: 'Slow down a little, then try again.',
+    starting: 'A new show is going on sale. One moment.',
+    limit: `${j.max || maxSeats} seats max per order.`,
+  }[j.reason] || 'Could not reach the box office. Try again.');
+}
+function applyMine(j) {
+  if (!Array.isArray(j.held)) return;
+  mine.clear(); for (const h of j.held) mine.set(h.seat, h.expiresAt);
+  if (j.now) skew = j.now - Date.now();
+  if (j.expired && j.expired.length) toast(j.expired.length === 1 ? 'Your hold ran out. That seat is back on sale.' : `Your hold ran out. ${j.expired.length} seats are back on sale.`);
+  map.mine = new Set(mine.keys()); map.draw(); renderCart();
+}
+const refreshMe = async () => { if (token) applyMine(await live('me')); };
+
+/* ---------- live seat states ---------- */
+function setOnline(on) { if (online !== on) { online = on; banner(); } }
+function banner() {
+  const b = $('#banner');
+  const left = Math.max(0, Math.ceil((resetAt - (Date.now() + skew)) / 1000));
+  let msg = '';
+  if (!online) msg = 'The box office is offline right now. You can still look around.';
+  else if (phase === 'soldout') msg = `Sold out. A new show goes on sale in 0:${String(Math.min(59, left)).padStart(2, '0')}.`;
+  else if (phase === 'starting') msg = 'A new show is going on sale…';
+  b.hidden = !msg; b.textContent = msg; b.classList.toggle('warn', !online);
+}
+function onSnap(d) {
+  const newRound = round && d.round !== round;
+  round = d.round; phase = d.phase; resetAt = d.resetAt || 0;
+  if (d.now) skew = d.now - Date.now();
+  if (d.map) { map.setStates(d.map); $('#map-skel').hidden = true; listSoon(); }
+  setOnline(true); banner();
+  if (newRound) { toast('A new show is on sale.'); refreshMe(); }
+}
+function onDiff(d) {
+  if (d.round !== round || !d.d) return;
+  let lost = false;
+  for (const part of d.d.split(',')) {
+    const id = parseInt(part, 10), ch = part[part.length - 1];
+    map.setState(id, ch);
+    if (ch === 'F' && mine.has(id)) lost = true;
+  }
+  map.recount(); map.draw(); listSoon();
+  if (lost) refreshMe();
+}
+function connect() {
+  let errors = 0, poll = null;
+  const es = new EventSource(LIVE + 'stream');
+  es.addEventListener('snap', (e) => { errors = 0; onSnap(JSON.parse(e.data)); });
+  es.addEventListener('diff', (e) => onDiff(JSON.parse(e.data)));
+  es.addEventListener('round', (e) => onSnap(JSON.parse(e.data)));
+  es.onerror = () => {
+    if (++errors < 3 || poll) return;
+    es.close();                                   // no stream through this network: poll instead
+    const once = async () => {
+      try { const r = await fetch(LIVE + 'state'); if (!r.ok) throw 0; onSnap(await r.json()); } catch { setOnline(false); }
+    };
+    once(); poll = setInterval(once, 2500);
+    setTimeout(() => { clearInterval(poll); connect(); }, 60000);
+  };
+}
+
+/* ---------- holding and buying ---------- */
+async function onSeat(id, how) {
+  const info = map.info(id);
+  if (mine.has(id)) {
+    mine.delete(id); map.mine = new Set(mine.keys()); map.draw(); renderCart();
+    applyMine(await live('release', { seats: [id] }));
+    say(`${longSeat(info)} released`);
+    return;
+  }
+  if (!online || phase !== 'onsale') { banner(); toast(online ? 'Sales are paused for a moment.' : 'The box office is offline right now.'); return; }
+  if (map.state[id] !== 0) { if (how !== 'mouse') toast('That seat is taken.'); say(`${longSeat(info)}, taken`); return; }
+  if (pending.has(id)) return;
+  if (mine.size + pending.size >= maxSeats) { toast(`${maxSeats} seats max per order.`); return; }
+  pending.add(id); map.pending = pending; map.draw();
+  const j = await live('hold', { seats: [id] });
+  pending.delete(id);
+  if (j.ok) {
+    applyMine(j);
+    if (how !== 'mouse') toast(`${shortSeat(info)} · $${info.price} held`);
+    say(`${longSeat(info)}, held for you`);
+  } else if (j.reason === 'taken') { map.setState(id, 'H'); applyMine(j); map.draw(); toast('Just missed it. Someone else got that seat.'); } else { map.draw(); fail(j); }
+}
+async function best(section, btn = $('#best')) {
+  if (!online || phase !== 'onsale') { toast('The box office is not selling right now.'); return; }
+  busy(btn, true);
+  const j = await live('best', { n: qty, tiers: tiersOn ? [...tiersOn] : undefined, section });
+  busy(btn, false);
+  if (j.ok) {
+    applyMine(j); showMap(); map.zoomToSeats(j.seats);
+    const i = map.info(j.seats[0]);
+    toast(`${j.seats.length === 1 ? '1 seat' : j.seats.length + ' seats'} held: ${i.level === 'Floor' ? i.sectionName : 'Sec ' + i.section}, Row ${i.row}`);
+  } else if (j.reason === 'none') toast(qty > 1 ? `No ${qty} seats together there. Try fewer, or another price.` : 'Nothing left there. Try another price.');
+  else fail(j);
+}
+async function checkout() {
+  const btn = $('#checkout'); busy(btn, true);
+  const j = await live('checkout', {});
+  busy(btn, false);
+  if (!j.ok) return fail(j);
+  const got = (j.tickets || []).map((t) => ({ ...map.info(t.seat), code: t.code, round: t.round, at: Date.now() }));
+  applyMine(j);
+  if (!got.length) { toast('Your hold ran out before checkout. Those seats are back on sale.'); return; }
+  tickets = [...got, ...tickets].slice(0, 60); store.set('gf-tickets', tickets); renderTickets();
+  $('#done-sub').textContent = `${got.length === 1 ? '1 ticket' : got.length + ' tickets'} · ${EVENT.artist} · ${EVENT.when}` + (j.lost && j.lost.length ? `. ${j.lost.length} seat${j.lost.length > 1 ? 's' : ''} ran out before you finished.` : '');
+  $('#done-tickets').innerHTML = got.map(ticketCard).join('');
+  $('#cart').classList.remove('open');
+  $('#done').showModal();
+}
+
+/* ---------- cart ---------- */
+function renderCart() {
+  const ids = [...mine.keys()].sort((a, b) => a - b), has = ids.length > 0;
+  $('#cart-empty').hidden = has; $('#cart-full').hidden = !has;
+  document.body.classList.toggle('has-cart', has);
+  if (!has) { $('#cart').classList.remove('open'); return; }
+  let total = 0;
+  $('#cart-list').innerHTML = ids.map((id) => {
+    const i = map.info(id); total += i.price;
+    return `<li><div class="where"><b>${esc(shortSeat(i))}</b><small>${esc(venue.tiers[i.tier].name)}${i.acc ? ' · Accessible' : ''}</small></div>
+      <span class="price">$${i.price}</span><button class="rm" data-rm="${id}" aria-label="Remove ${esc(longSeat(i))}">✕</button></li>`;
+  }).join('');
+  $('#cart-count').textContent = ids.length === 1 ? '1 seat' : ids.length + ' seats';
+  $('#cart-total').textContent = $('#cart-total-top').textContent = '$' + num(total);
+  tickTimer();
+}
+let askedAtZero = 0;
+function tickTimer() {
+  if (phase === 'soldout') banner();
+  if (!mine.size) return;
+  const left = Math.min(...mine.values()) - (Date.now() + skew), s = Math.max(0, Math.ceil(left / 1000));
+  const el = $('#cart-timer');
+  el.textContent = `Held for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  el.classList.toggle('low', s <= 60);
+  if (left < -1200 && Date.now() - askedAtZero > 3000) { askedAtZero = Date.now(); refreshMe(); }   // the server's timer decides; ask it
+}
+
+/* ---------- tickets ---------- */
+function bars(code) { // decorative stripes derived from the code
+  let x = 0; const stops = [];
+  for (const ch of code.replace('-', '')) { const w = 2 + (ch.charCodeAt(0) % 4), gap = 1 + (ch.charCodeAt(0) % 3); stops.push(`var(--ink) ${x}% ${x + w}%`, `transparent ${x + w}% ${x + w + gap}%`); x += w + gap; }
+  return `linear-gradient(90deg, ${stops.join(', ')}, transparent ${x}%)`;
+}
+const ticketCard = (t) => `<article class="ticket" aria-label="Ticket: ${esc(t.sectionName)}, row ${esc(t.row)}, seat ${t.num}">
+  <div class="main"><b>${EVENT.artist}</b><small>${EVENT.tour} · ${EVENT.when}</small><small>${EVENT.where}</small>
+    <div class="seatline"><div>${t.level === 'Floor' ? 'Floor' : 'Sec'}<strong>${esc(t.section)}</strong></div><div>Row<strong>${esc(t.row)}</strong></div><div>Seat<strong>${t.num}</strong></div><div>Price<strong>$${t.price}</strong></div></div></div>
+  <div class="stub"><div class="bars" aria-hidden="true" style="background:${bars(t.code)}"></div><code>${esc(t.code)}</code></div></article>`;
+function renderTickets() {
+  $('#tickets').innerHTML = tickets.length ? tickets.map(ticketCard).join('')
+    : '<div class="empty"><b>No tickets yet</b>Pick seats on the event page and they will show up here.</div>';
+  const c = $('#tix-count'); c.hidden = !tickets.length; c.textContent = tickets.length;
+}
+
+/* ---------- list view ---------- */
+let listTimer = 0;
+const listSoon = () => { if (!listTimer) listTimer = setTimeout(() => { listTimer = 0; if (!$('#listbox').hidden) renderList(); }, 400); };
+function renderList() {
+  const rows = venue.sections.map((s, si) => ({ s, si, left: map.avail[si] }))
+    .filter((r) => !tiersOn || tiersOn.has(r.s.tier)).sort((a, b) => a.s.tier - b.s.tier || a.si - b.si);
+  $('#listbox').innerHTML = rows.map(({ s, left }) => `<div class="sec-row${left < qty ? ' gone' : ''}">
+    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${esc(s.level)} · $${venue.tiers[s.tier].price}</small></div>
+    <span class="left">${left ? num(left) + ' left' : 'Sold out'}</span>
+    <button class="btn" data-sec="${esc(s.id)}" ${left < qty ? 'disabled' : ''} aria-label="Hold the best ${qty} in ${esc(s.name)}, $${venue.tiers[s.tier].price} each">Hold ${qty}</button></div>`).join('')
+    || '<div class="empty"><b>No sections at that price</b>Turn a price back on above.</div>';
+}
+function showMap() { $('#listbox').hidden = true; $('#mapbox').hidden = false; $('#view-map').setAttribute('aria-pressed', 'true'); $('#view-list').setAttribute('aria-pressed', 'false'); }
+function showList() { $('#mapbox').hidden = true; $('#listbox').hidden = false; $('#view-map').setAttribute('aria-pressed', 'false'); $('#view-list').setAttribute('aria-pressed', 'true'); renderList(); }
+
+/* ---------- on-sale rush ---------- */
+function setupRush() {
+  if (rushMap) return;
+  rushMap = new SeatMap($('#rush-map'), venue, { mode: 'rush' });
+}
+async function runRush() {
+  const btn = $('#rush-go'), out = $('#rush-result'), build = $('#rush-build [aria-pressed="true"]').dataset.v;
+  busy(btn, true); out.className = 'rush-result';
+  out.innerHTML = '<span class="muted">50,000 buyers are at the doors…</span>';
+  rushMap.state.fill(0); rushMap.shown = null; rushMap.draw();
+  try {
+    const r = await fetch('/api/run?' + new URLSearchParams({ demo: 'rush', build, delay: 1 }));
+    const j = await r.json();
+    if (!r.ok || !j.seatmap) throw new Error(j.error || 'failed');
+    const sm = j.seatmap, k = j.kv;
+    for (let i = 0; i < rushMap.n; i++) { const ch = sm[i]; rushMap.state[i] = ch === '0' ? 0 : ch === '1' ? 1 : ch === 'h' ? 2 : 3; }
+    // fill the house in over about a second
+    const order = [...Array(rushMap.n).keys()].sort(() => Math.random() - 0.5);
+    rushMap.shown = new Uint8Array(rushMap.n);
+    let at = 0;
+    const step = () => { for (let c = 0; c < 140 && at < order.length; c++) rushMap.shown[order[at++]] = 1; rushMap.paint(); if (at < order.length) rushMap.frame(step); else { rushMap.shown = null; rushMap.draw(); } };
+    step();
+    const over = k.tickets_issued > 5000 || k.oversold_seats > 0 || k.seats_sold_twice > 0;
+    out.className = 'rush-result ' + (over ? 'badr' : 'good');
+    out.innerHTML = over
+      ? `<b>${num(k.tickets_issued)} tickets for 5,000 seats</b><small>${num(k.seats_sold_twice)} seats sold twice, ${num(k.oversold_seats)} promised to two buyers · ${num(k.time)} s</small>`
+      : `<b>${num(k.tickets_issued)} tickets, none twice</b><small>${num(k.time)} s · ${num(k.requests_per_s)} requests/s</small>`;
+  } catch { out.innerHTML = '<span class="muted">The rush is busy right now. Try again in a few seconds.</span>'; }
+  busy(btn, false);
+}
+
+/* ---------- engineering drawer ---------- */
+const stuck = (j) => /STUCK/.test(j.result || '');
+const ENG = [
+  { title: 'Hold timer', line: 'A hold that runs out must never free a seat that was just sold.',
+    runs: [['Two-step timer', { demo: 'hold', build: 'holdrace', delay: 1 }], ['One compare-and-swap', { demo: 'hold', build: 'cas', delay: 1 }]],
+    read: (j) => (j.kv.lost_sales || j.kv.sold_twice ? [false, `${num(j.kv.lost_sales)} buyers were told SOLD, then lost the seat`] : [true, `No sold seat was released (${num(j.kv.timer_expired)} holds ran out)`]) },
+  { title: 'Group seats: deadlock', line: 'Two groups lock the same seats in opposite order and wait for each other forever.',
+    runs: [['Lock in request order', { demo: 'groups', build: 'watchdog', delay: 1 }], ['Lock by seat number', { demo: 'groups', build: 'lockorder', delay: 1 }]],
+    read: (j) => (stuck(j) ? [false, `Deadlock: the server stopped answering, ${num(j.stuck_cpu_ticks_2s)} CPU used`] : [true, `${num(j.kv.groups_ok)} groups seated, nobody stuck`]) },
+  { title: 'Group seats: livelock', line: 'Everyone lets go and retries at the same moment, so nobody gets through.',
+    runs: [['Retry at once', { demo: 'groups', build: 'livelock', delay: 1 }], ['Random backoff', { demo: 'groups', build: 'backoff', delay: 1 }]],
+    read: (j) => (stuck(j) ? [false, `Livelock: no replies, yet ${num(j.stuck_cpu_ticks_2s)} CPU ticks burned in 2 s`] : [true, `${num(j.kv.groups_ok)} groups seated, ${num(j.kv.retries_per_group)} retries each`]) },
+];
+function setupEng() {
+  $('#eng-rows').innerHTML = ENG.map((e, i) => `<section class="eng"><h3>${e.title}</h3><p>${e.line}</p>
+    <div class="runs">${e.runs.map((r, k) => `<button class="btn" data-eng="${i}" data-run="${k}">${r[0]}</button>`).join('')}</div>
+    <div class="out" id="eng-out-${i}" role="status"></div>
+    <details hidden id="eng-raw-${i}"><summary>Raw output</summary><pre></pre></details></section>`).join('');
+  $('#eng-rows').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-eng]'); if (!b) return;
+    const i = Number(b.dataset.eng), e = ENG[i], out = $('#eng-out-' + i), rawBox = $('#eng-raw-' + i);
+    busy(b, true); out.className = 'out'; out.textContent = 'Running…';
+    try {
+      const r = await fetch('/api/run?' + new URLSearchParams(e.runs[Number(b.dataset.run)][1]));
+      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      const [good, text] = e.read(j);
+      out.className = 'out ' + (good ? 'good' : 'badr'); out.textContent = (good ? '✓ ' : '✕ ') + text;
+      rawBox.hidden = false; $('pre', rawBox).textContent = `$ ${j.command}\n\n${j.output.trim()}${j.server_output && /WATCHDOG/.test(j.server_output) ? '\n\n' + j.server_output.split('\n').filter((l) => /WATCHDOG|thread LWP/.test(l)).join('\n') : ''}`;
+    } catch { out.textContent = 'Could not run it just now. Try again.'; }
+    busy(b, false);
+  });
+}
+
+/* ---------- routing, theme ---------- */
+function route() {
+  const name = { '#/rush': 'rush', '#/tickets': 'tickets' }[location.hash] || 'event';
+  for (const v of ['event', 'rush', 'tickets']) $('#view-' + v).hidden = v !== name;
+  $$('.nav a').forEach((a) => (a.dataset.nav === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  document.title = { event: 'Ostra Vale · Low Orbit Tour · Gatefold', rush: 'On-sale rush · Gatefold', tickets: 'My tickets · Gatefold' }[name];
+  if (name === 'rush' && venue) setupRush();
+  for (const d of ['#done', '#eng']) if ($(d).open) $(d).close();
+  window.scrollTo(0, 0);
+}
+function toggleTheme() {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', dark ? 'light' : 'dark'); } catch { /* ignore */ }
+  if (map) map.readTheme(); if (rushMap) rushMap.readTheme();
+}
+
+/* ---------- start ---------- */
+function tip(h, x, y) {
+  const t = $('#tip');
+  if (!h) { t.hidden = true; return; }
+  if (h.seat !== undefined) {
+    const i = map.info(h.seat);
+    const note = mine.has(h.seat) ? 'Yours. Click to let it go.' : map.state[h.seat] !== 0 ? 'Taken' : i.acc ? 'Accessible seat' : '';
+    t.innerHTML = `${esc(shortSeat(i))} · $${i.price}${note ? `<small>${note}</small>` : ''}`;
+  } else {
+    const s = venue.sections[h.section];
+    t.innerHTML = `${esc(s.name)} · $${venue.tiers[s.tier].price}<small>${map.avail[h.section] ? num(map.avail[h.section]) + ' available' : 'Sold out'}</small>`;
+  }
+  t.hidden = false; t.style.left = x + 'px'; t.style.top = y + 'px';
+}
+function setQty(n) {
+  qty = Math.max(1, Math.min(maxSeats, n));
+  $('#qty').textContent = qty === 1 ? '1 ticket' : qty + ' tickets';
+  if (!$('#listbox').hidden) renderList();
+}
+
+async function start() {
+  window.addEventListener('hashchange', route);
+  $('#theme').addEventListener('click', toggleTheme);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (map) map.readTheme(); if (rushMap) rushMap.readTheme(); });
+  renderTickets();
+  try { venue = await (await fetch('venue.json')).json(); } catch { $('#banner').hidden = false; $('#banner').textContent = 'The venue map did not load. Reload to try again.'; return; }
+  await (document.fonts && document.fonts.ready);
+  map = new SeatMap($('#map'), venue, {
+    onSeat, onHover: tip,
+    onFocusSeat: (id) => { const i = map.info(id); say(`${longSeat(i)}, ${mine.has(id) ? 'held for you' : map.state[id] ? 'taken' : 'available'}${i.acc ? ', accessible' : ''}`); },
+  });
+  route();
+
+  // price chips
+  $('#tiers').innerHTML = venue.tiers.map((t, i) => `<button class="chip" data-tier="${i}" aria-pressed="true" style="--c: var(--t${i})" aria-label="$${t.price}, ${esc(t.name)}"><i></i>$${t.price}</button>`).join('');
+  $('#tiers').addEventListener('click', (e) => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    const on = new Set($$('#tiers .chip[aria-pressed="true"]').map((c) => Number(c.dataset.tier))), t = Number(b.dataset.tier);
+    if (on.size === venue.tiers.length) { on.clear(); on.add(t); }            // first click on a full set: just this price
+    else if (on.has(t)) { on.delete(t); if (!on.size) venue.tiers.forEach((_, i) => on.add(i)); } else on.add(t);
+    $$('#tiers .chip').forEach((c) => c.setAttribute('aria-pressed', String(on.has(Number(c.dataset.tier)))));
+    tiersOn = on.size === venue.tiers.length ? null : on;
+    map.tiersOn = tiersOn; map.draw(); if (!$('#listbox').hidden) renderList();
+  });
+  $('#qty-minus').addEventListener('click', () => setQty(qty - 1));
+  $('#qty-plus').addEventListener('click', () => setQty(qty + 1));
+  $('#best').addEventListener('click', () => best());
+  $('#view-map').addEventListener('click', showMap);
+  $('#view-list').addEventListener('click', showList);
+  $('#listbox').addEventListener('click', (e) => { const b = e.target.closest('[data-sec]'); if (b) best(b.dataset.sec, b); });
+  $('#z-in').addEventListener('click', () => map.zoomBy(1.7));
+  $('#z-out').addEventListener('click', () => map.zoomBy(1 / 1.7));
+  $('#z-fit').addEventListener('click', () => map.reset());
+  $('#cart-list').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) onSeat(Number(b.dataset.rm), 'mouse'); });
+  $('#cart-head').addEventListener('click', () => { const open = $('#cart').classList.toggle('open'); $('#cart-head').setAttribute('aria-expanded', String(open)); });
+  $('#checkout').addEventListener('click', checkout);
+  $('#done-close').addEventListener('click', () => $('#done').close());
+  $('#rush-build').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) $$('#rush-build button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+  $('#rush-go').addEventListener('click', runRush);
+  setupEng();
+  $('#eng-open').addEventListener('click', () => $('#eng').showModal());
+  $('#eng-close').addEventListener('click', () => $('#eng').close());
+  $('#eng').addEventListener('click', (e) => { if (e.target === $('#eng')) $('#eng').close(); });
+  setInterval(tickTimer, 500);
+
+  // first paint from a plain request, then the live stream
+  const first = async () => {
+    try { const r = await fetch(LIVE + 'state'); if (!r.ok) throw 0; onSnap(await r.json()); return true; } catch { $('#map-skel').hidden = true; setOnline(false); banner(); return false; }
+  };
+  if (await first()) { connect(); refreshMe(); }
+  else { const again = setInterval(async () => { if (await first()) { clearInterval(again); connect(); refreshMe(); } }, 5000); }
+}
+start();
