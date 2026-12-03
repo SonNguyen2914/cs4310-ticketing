@@ -260,10 +260,14 @@ comment in `fixed/trylock-backoff/strategy.c`). The only spinning loop is in
 
 ## Web app (cs4310.namson.dev)
 
-`web/` is a ticket-buying site in front of the real server: an event page with
-a 5,000-seat arena map, hold-with-countdown, checkout and tickets.
+`web/` is a ticket-buying site in front of the real server: a demo sale of a
+past show (ILLENIUM's ODYSSEY at Sphere, Las Vegas) with a map of the venue's
+17,600 seats and 2,400 standing floor tickets, hold-with-countdown, checkout
+and tickets. Section and row layout follows published seating guides; seats
+per row are approximate, prices are made up, and the page says it is a demo.
 
-- **Live sale.** `web/gateway/` runs one long-lived `server-cas -n 5000 -T 300000`
+- **Live sale.** `web/gateway/` runs one long-lived `server-cas -n 20000 -T 300000`
+  (`MAX_SEATS` is 32,768; the course tests still use 5,000)
   and is the only thing that talks to it. A seat click is `RESERVE`, "best
   available" for several seats is `GROUP`, checkout is `CONFIRM`, removing a
   seat is `CANCEL`, the map everyone sees is `MAP` (new read-only command,
@@ -271,7 +275,8 @@ a 5,000-seat arena map, hold-with-countdown, checkout and tickets.
   Visitors cannot send raw commands; `RESET` is internal (new show after a
   sell-out). Bot buyers use the same commands.
 - **On-sale rush and Engineering drawer.** `web/api/run.js` (a Vercel function)
-  starts a fresh broken or fixed build per request and runs `rushgen`,
+  starts a fresh broken or fixed build per request and runs `rushgen`
+  (50,000 buyers, 20,000 tickets),
   `holdgen` or `groupgen` against it.
 - **Venue.** `node web/tools/make-venue.js` writes `web/public/venue.json`
   (seat id = the server's seat number).

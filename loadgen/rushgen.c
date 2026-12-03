@@ -33,7 +33,7 @@
 #include "net.h"
 
 #define MAX_CONNS 256
-#define MAX_SEATS_RG 8192
+#define MAX_SEATS_RG 32768
 #define MAX_EXAMPLES 5
 
 struct worker {

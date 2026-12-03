@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ostra Vale · Low Orbit Tour · Gatefold</title>
-<meta name="description" content="Pick your seats for Ostra Vale at Harborlight Arena. A free demo box office.">
+<title>ILLENIUM · ODYSSEY at Sphere · Gatefold demo</title>
+<meta name="description" content="A demo box office: pick seats on a map of Sphere for ILLENIUM's ODYSSEY. Not real tickets.">
 <meta name="theme-color" content="#101114">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M9 10h14v4a2 2 0 0 0 0 4v4H9v-4a2 2 0 0 0 0-4z' fill='white'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -32,16 +32,17 @@
 </header>
 
 <main id="main">
+  <p class="notice" role="note"><b>Demo.</b> Not real tickets. Not affiliated with Sphere, ILLENIUM or any ticket seller.</p>
   <!-- ===== Event ===== -->
   <section id="view-event" class="view">
     <div class="event">
-      <div class="poster" aria-hidden="true"><span>OV</span></div>
+      <div class="poster" aria-hidden="true"><span>IL</span></div>
       <div class="event-text">
-        <p class="kicker">Low Orbit Tour</p>
-        <h1>Ostra Vale</h1>
-        <p class="meta"><span>Sat, Mar 13, 2027 · 8:00 PM</span><span>Harborlight Arena, Port Calder</span></p>
+        <p class="kicker">ODYSSEY at Sphere</p>
+        <h1>ILLENIUM</h1>
+        <p class="meta"><span>Sphere, Las Vegas</span><span>A replay of the 2026 residency sale</span></p>
       </div>
-      <div class="event-price"><span class="muted">Tickets</span><b>$39 – $189</b></div>
+      <div class="event-price"><span class="muted">Demo prices</span><b>$89 – $275</b></div>
     </div>
 
     <div class="banner" id="banner" role="status" hidden></div>
@@ -77,6 +78,7 @@
             <span><i class="dot off"></i>Taken</span>
             <span><i class="dot mine"></i>Yours</span>
             <span><i class="dot sq"></i>Accessible</span>
+            <span><i class="dot ga"></i>Floor: standing</span>
           </div>
           <div class="tip" id="tip" hidden></div>
         </div>
@@ -85,8 +87,8 @@
 
       <aside class="cart" id="cart" aria-label="Your order">
         <div class="cart-empty" id="cart-empty">
-          <h2>Your seats</h2>
-          <p>Pick seats on the map, or use <b>Best available</b>.</p>
+          <h2>Your tickets</h2>
+          <p>Pick seats on the map, tap the floor for standing tickets, or use <b>Best available</b>.</p>
         </div>
         <div class="cart-full" id="cart-full" hidden>
           <button class="cart-head" id="cart-head" aria-expanded="false" aria-controls="cart-body">
@@ -110,7 +112,7 @@
     <div class="page-head">
       <div>
         <h1>On-sale rush</h1>
-        <p class="muted">50,000 buyers hit this venue at once. Exactly 5,000 tickets should come out.</p>
+        <p class="muted">50,000 buyers hit Sphere at once. Exactly 20,000 tickets should come out.</p>
       </div>
       <button class="btn" id="eng-open">Engineering</button>
     </div>
@@ -128,7 +130,7 @@
       <div class="legend" aria-hidden="true">
         <span><i class="dot ok"></i>Sold once</span>
         <span><i class="dot bad"></i>Sold twice</span>
-        <span><i class="dot warn"></i>Held by two buyers</span>
+        <span><i class="dot warn"></i>Promised to two buyers</span>
         <span><i class="dot off"></i>Not sold</span>
       </div>
     </div>
@@ -142,8 +144,8 @@
 </main>
 
 <footer class="foot">
-  <p>Demo event: tickets are free and not valid anywhere. Some buyers are bots.</p>
-  <p>Runs on a C ticket server built for CS4310 at Cal Poly Pomona.</p>
+  <p>Demo of a past show: tickets are free and not valid anywhere, prices are made up, and some buyers are bots. Section and row layout follows published seating guides; seats per row are approximate.</p>
+  <p>Runs on a C ticket server built for CS4310 at Cal Poly Pomona. Not affiliated with Sphere Entertainment, ILLENIUM or any ticket seller.</p>
 </footer>
 
 <dialog class="modal" id="done" aria-labelledby="done-title">

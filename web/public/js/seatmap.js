@@ -1,24 +1,30 @@
 // Canvas seat map: pan, pinch/wheel zoom, section overview that turns into
 // individual seats as you zoom in, mouse/touch/keyboard selection.
 // Used twice: the live sale (mode 'sale') and the on-sale rush (mode 'rush').
+// A general-admission section (ga: true) has tickets but no assigned spots: in
+// the sale it is one clickable area; the rush draws its tickets as dots.
 
-const SEAT_R = 2.9;                 // seat radius in map units (seat pitch is 7.4)
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 export class SeatMap {
   constructor(canvas, venue, opts = {}) {
     this.c = canvas; this.g = canvas.getContext('2d'); this.v = venue; this.o = opts;
     this.mode = opts.mode || 'sale';
-    const n = this.n = venue.xy.length / 2;
+    this.R = venue.seatR;                  // seat radius in map units
+    const n = this.n = venue.total;
     this.x = new Float32Array(n); this.y = new Float32Array(n);
     this.secOf = new Uint8Array(n); this.rowOf = new Uint16Array(n); this.numOf = new Uint8Array(n);
-    this.acc = new Uint8Array(n);
+    this.acc = new Uint8Array(n); this.gaSeat = new Uint8Array(n);
     this.rows = [];
     venue.sections.forEach((s, si) => s.rows.forEach((r) => {
-      const ri = this.rows.length; this.rows.push({ ...r, sec: si });
-      for (let i = 0; i < r.count; i++) { const id = r.first + i; this.secOf[id] = si; this.rowOf[id] = ri; this.numOf[id] = i + 1; }
+      const ri = this.rows.length, g = r.g; this.rows.push({ ...r, sec: si, ga: !!s.ga });
+      for (let i = 0; i < r.count; i++) {
+        const id = r.first + i;
+        this.secOf[id] = si; this.rowOf[id] = ri; this.numOf[id] = i + 1; this.gaSeat[id] = s.ga ? 1 : 0;
+        if (g.length === 3) { const a = g[1] + i * g[2]; this.x[id] = venue.cx - g[0] * Math.cos(a); this.y[id] = venue.cy + g[0] * Math.sin(a); }
+        else { this.x[id] = g[0] + i * g[2]; this.y[id] = g[1] + i * g[3]; }
+      }
     }));
-    for (let i = 0; i < n; i++) { this.x[i] = venue.xy[i * 2] / 10; this.y[i] = venue.xy[i * 2 + 1] / 10; }
     for (const id of venue.acc) this.acc[id] = 1;
     this.state = new Uint8Array(n);        // sale: 0 free, 1 held, 2 sold. rush: 0 unsold, 1 sold, 2 held twice, 3 sold twice
     this.shown = null;                     // rush: seats revealed so far (null = all)
@@ -37,7 +43,7 @@ export class SeatMap {
   /* ---------- data ---------- */
   info(id) {
     const s = this.v.sections[this.secOf[id]], t = this.v.tiers[s.tier];
-    return { id, section: s.id, sectionName: s.name, level: s.level, row: this.rows[this.rowOf[id]].label, num: this.numOf[id], tier: s.tier, price: t.price, acc: !!this.acc[id] };
+    return { id, section: s.id, sectionName: s.name, level: s.level, ga: !!s.ga, row: this.rows[this.rowOf[id]].label, num: this.numOf[id], tier: s.tier, price: t.price, acc: !!this.acc[id] };
   }
   setStates(str) { // 'F' | 'H' | 'S' per seat
     for (let i = 0; i < this.n; i++) this.state[i] = str.charCodeAt(i) === 70 ? 0 : str.charCodeAt(i) === 72 ? 1 : 2;
@@ -59,9 +65,10 @@ export class SeatMap {
 
   /* ---------- view ---------- */
   fitView() {
-    const pad = 12, k = Math.max(0.05, Math.min((this.W - pad * 2) / this.v.w, (this.H - pad * 2) / this.v.h));
+    const pad = 10, k = Math.max(0.05, Math.min((this.W - pad * 2) / this.v.w, (this.H - pad * 2) / this.v.h));
     return { k, x: (this.W - this.v.w * k) / 2, y: (this.H - this.v.h * k) / 2 };
   }
+  maxK(f) { return Math.max(f.k * 16, 14 / this.R); }
   resize() {
     const r = this.c.parentElement.getBoundingClientRect();
     if (!r.width || !r.height) return;
@@ -73,7 +80,7 @@ export class SeatMap {
   }
   clamp() {
     const f = this.fitView(), v = this.view;
-    v.k = Math.max(f.k, Math.min(f.k * 16, v.k));
+    v.k = Math.max(f.k, Math.min(this.maxK(f), v.k));
     const w = this.v.w * v.k, h = this.v.h * v.k, m = 60;
     v.x = w <= this.W ? (this.W - w) / 2 : Math.min(m, Math.max(this.W - w - m, v.x));
     v.y = h <= this.H ? (this.H - h) / 2 : Math.min(m, Math.max(this.H - h - m, v.y));
@@ -86,7 +93,7 @@ export class SeatMap {
   }
   zoomBy(f) { this.animateTo(this.viewFor((this.W / 2 - this.view.x) / this.view.k, (this.H / 2 - this.view.y) / this.view.k, this.view.k * f)); }
   viewFor(wx, wy, k) {
-    const f = this.fitView(); k = Math.max(f.k, Math.min(f.k * 16, k));
+    const f = this.fitView(); k = Math.max(f.k, Math.min(this.maxK(f), k));
     return { k, x: this.W / 2 - wx * k, y: this.H / 2 - wy * k };
   }
   reset() { this.animateTo(this.fitView()); }
@@ -94,12 +101,12 @@ export class SeatMap {
     const p = this.v.sections[si].poly;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const [x, y] of p) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
-    const k = Math.min(this.W / (x1 - x0 + 30), this.H / (y1 - y0 + 30), 13 / SEAT_R);
-    this.animateTo(this.viewFor((x0 + x1) / 2, (y0 + y1) / 2, Math.max(k, 7 / SEAT_R)));
+    const k = Math.min(this.W / (x1 - x0 + 30), this.H / (y1 - y0 + 30), 13 / this.R);
+    this.animateTo(this.viewFor((x0 + x1) / 2, (y0 + y1) / 2, Math.max(k, 6 / this.R)));
   }
   zoomToSeats(ids) {
     let x = 0, y = 0; for (const id of ids) { x += this.x[id]; y += this.y[id]; }
-    this.animateTo(this.viewFor(x / ids.length, y / ids.length, Math.max(this.view.k, 7.5 / SEAT_R)));
+    this.animateTo(this.viewFor(x / ids.length, y / ids.length, Math.max(this.view.k, 7.5 / this.R)));
   }
   animateTo(to, ms = 320) {
     const from = { ...this.view }, t0 = performance.now();
@@ -126,56 +133,50 @@ export class SeatMap {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     const X = (wx) => wx * k + ox, Y = (wy) => wy * k + oy;
-    const rp = SEAT_R * k, rush = this.mode === 'rush', detail = rush || rp >= 2.3;
+    const rp = this.R * k, rush = this.mode === 'rush', detail = rush || rp >= 2.3;
+    const path = (pts) => { g.beginPath(); pts.forEach(([px, py], i) => (i ? g.lineTo(X(px), Y(py)) : g.moveTo(X(px), Y(py)))); g.closePath(); };
+    const on = (s) => !this.tiersOn || this.tiersOn.has(s.tier);
 
-    // building shell
-    const b = v.bowl;
-    g.beginPath(); g.moveTo(X(b.cx - b.r), Y(b.top)); g.lineTo(X(b.cx - b.r), Y(b.cy));
-    g.arc(X(b.cx), Y(b.cy), b.r * k, Math.PI, 0, true); g.lineTo(X(b.cx + b.r), Y(b.top)); g.closePath();
-    g.fillStyle = c.shell; g.fill();
-
-    // stage and mix position
-    const box = (r, label, fill, text) => {
-      g.fillStyle = fill; g.beginPath(); g.roundRect(X(r.x), Y(r.y), r.w * k, r.h * k, 6 * k); g.fill();
-      g.fillStyle = text; g.font = `600 ${Math.max(9, Math.min(11 * k, 22))}px ${c.font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(label, X(r.x + r.w / 2), Y(r.y + r.h / 2));
-    };
-    box(v.stage, 'STAGE', c.ink, c.bg);
-    if (k * v.mix.w > 34) box(v.mix, 'MIX', c.line, c.muted);
+    // the building, then the stage
+    path(v.shell); g.fillStyle = c.shell; g.fill();
+    const st = v.stage;
+    g.fillStyle = c.ink; g.beginPath(); g.roundRect(X(st.x), Y(st.y), st.w * k, st.h * k, 6 * k); g.fill();
+    g.fillStyle = c.bg; g.font = `700 ${Math.max(9, Math.min(13 * k, 24))}px ${c.font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('STAGE', X(st.x + st.w / 2), Y(st.y + st.h / 2));
 
     // sections
     v.sections.forEach((s, si) => {
-      const on = !this.tiersOn || this.tiersOn.has(s.tier);
-      g.beginPath(); s.poly.forEach(([px, py], i) => (i ? g.lineTo(X(px), Y(py)) : g.moveTo(X(px), Y(py)))); g.closePath();
-      if (detail) {
+      path(s.poly);
+      if (rush || (detail && !s.ga)) {
         g.globalAlpha = rush ? 0.05 : 0.08; g.fillStyle = rush ? c.muted : c.tiers[s.tier]; g.fill(); g.globalAlpha = 1;
       } else {
-        const frac = this.avail[si] / this.total[si];
-        g.globalAlpha = !on || !this.avail[si] ? 0.14 : 0.45 + 0.55 * Math.min(1, frac * 2);
-        g.fillStyle = on && this.avail[si] ? c.tiers[s.tier] : c.muted; g.fill(); g.globalAlpha = 1;
+        const live = on(s) && this.avail[si] > 0;
+        g.globalAlpha = live ? 0.45 + 0.55 * Math.min(1, (this.avail[si] / this.total[si]) * 2) : 0.14;
+        g.fillStyle = live ? c.tiers[s.tier] : c.muted; g.fill(); g.globalAlpha = 1;
         if (si === this.hoverSec) { g.lineWidth = 2; g.strokeStyle = c.ink; g.stroke(); }
       }
     });
 
     if (detail) this.paintSeats(X, Y, rp, rush);
 
-    // section labels (overview), row letters and seat numbers (close up)
+    // section labels (overview), row numbers and seat numbers (close up)
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (!detail || rp < 6) {
-      v.sections.forEach((s, si) => {
-        const fs = Math.max(9, Math.min(15 * k, 22));
-        g.font = `700 ${fs}px ${c.font}`;
-        if (detail) { g.globalAlpha = 0.55; g.fillStyle = c.ink; }
-        else g.fillStyle = (!this.tiersOn || this.tiersOn.has(s.tier)) && this.avail[si] ? '#fff' : c.muted;
-        g.fillText(s.id, X(s.lx), Y(s.ly)); g.globalAlpha = 1;
-      });
-    }
-    if (detail && rp >= 7 && !rush) {
-      g.fillStyle = c.muted; g.font = `600 ${Math.min(rp * 1.15, 13)}px ${c.font}`;
+    v.sections.forEach((s, si) => {
+      const solid = !rush && (!detail || s.ga);
+      if (!solid && rp >= 6) return;
+      g.font = `700 ${Math.max(8, Math.min((s.ga ? 17 : 15) * k, 22))}px ${c.font}`;
+      if (solid) g.fillStyle = on(s) && this.avail[si] ? '#fff' : c.muted; else { g.globalAlpha = 0.55; g.fillStyle = c.ink; }
+      let label = s.ga ? 'GA FLOOR' : s.id;
+      if (s.ga && !rush) { let mineHere = 0; for (const id of this.mine) if (this.secOf[id] === si) mineHere++; if (mineHere) label += ` · ${mineHere} yours`; }
+      g.fillText(label, X(s.lx), Y(s.ly)); g.globalAlpha = 1;
+    });
+    if (detail && rp >= 5.5 && !rush) {
+      g.fillStyle = c.muted; g.font = `600 ${Math.max(8, Math.min(rp * 1.15, 13))}px ${c.font}`;
       for (const r of this.rows) {
-        const a = r.first, bb = r.first + 1 < r.first + r.count ? r.first + 1 : a;
-        const dx = this.x[a] - this.x[bb], dy = this.y[a] - this.y[bb], d = Math.hypot(dx, dy) || 1;
-        const lx = X(this.x[a] + (dx / d) * 8), ly = Y(this.y[a] + (dy / d) * 8);
+        if (r.ga || r.count < 2) continue;
+        const a = r.first, b = r.first + 1;
+        const dx = this.x[a] - this.x[b], dy = this.y[a] - this.y[b], d = Math.hypot(dx, dy) || 1;
+        const lx = X(this.x[a] + (dx / d) * this.R * 3.4), ly = Y(this.y[a] + (dy / d) * this.R * 3.4);
         if (lx > -20 && lx < W + 20 && ly > -20 && ly < H + 20) g.fillText(r.label, lx, ly);
       }
     }
@@ -186,22 +187,21 @@ export class SeatMap {
     const dot = (id, r) => { const sx = X(this.x[id]), sy = Y(this.y[id]); g.moveTo(sx + r, sy); g.arc(sx, sy, r, 0, 6.2832); };
     const vis = [];
     for (let i = 0; i < this.n; i++) {
+      if (!rush && this.gaSeat[i]) continue;
       const sx = X(this.x[i]), sy = Y(this.y[i]);
       if (sx > -m && sx < W + m && sy > -m && sy < H + m) vis.push(i);
     }
     if (rush) {
       const groups = [[], [], [], []];
       for (const i of vis) groups[this.shown && !this.shown[i] ? 0 : this.state[i]].push(i);
-      g.fillStyle = c.off; g.beginPath(); for (const i of groups[0]) dot(i, Math.max(0.7, rp * 0.45)); g.fill();
-      g.fillStyle = c.ok; g.beginPath(); for (const i of groups[1]) dot(i, Math.max(0.9, rp)); g.fill();
+      g.fillStyle = c.off; g.beginPath(); for (const i of groups[0]) dot(i, Math.max(0.6, rp * 0.45)); g.fill();
+      g.fillStyle = c.ok; g.beginPath(); for (const i of groups[1]) dot(i, Math.max(0.8, rp)); g.fill();
       g.fillStyle = c.warn; g.beginPath(); for (const i of groups[2]) dot(i, Math.max(2.2, rp * 1.15)); g.fill();
-      g.fillStyle = c.bad; g.beginPath(); for (const i of groups[3]) dot(i, Math.max(2.6, rp * 1.3)); g.fill();
-      if (rp >= 2) { // a cross on double-sold seats, so colour is not the only signal
-        g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, rp * 0.3); g.beginPath();
-        const q = Math.max(1.2, rp * 0.55);
-        for (const i of groups[3]) { const sx = X(this.x[i]), sy = Y(this.y[i]); g.moveTo(sx - q, sy - q); g.lineTo(sx + q, sy + q); g.moveTo(sx + q, sy - q); g.lineTo(sx - q, sy + q); }
-        g.stroke();
-      }
+      g.fillStyle = c.bad; g.beginPath(); for (const i of groups[3]) dot(i, Math.max(2.8, rp * 1.3)); g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, rp * 0.3); g.beginPath(); // a cross on double-sold seats, so colour is not the only signal
+      const q = Math.max(1.3, rp * 0.55);
+      for (const i of groups[3]) { const sx = X(this.x[i]), sy = Y(this.y[i]); g.moveTo(sx - q, sy - q); g.lineTo(sx + q, sy + q); g.moveTo(sx + q, sy - q); g.lineTo(sx - q, sy + q); }
+      g.stroke();
       return;
     }
     const byTier = this.v.tiers.map(() => []), dim = this.v.tiers.map(() => []), off = [], mine = [], pend = [];
@@ -242,9 +242,9 @@ export class SeatMap {
   /* ---------- hit testing ---------- */
   seatAt(sx, sy) {
     const { k, x, y } = this.view, wx = (sx - x) / k, wy = (sy - y) / k;
-    const reach = Math.max(SEAT_R * 1.5, 13 / k);
+    const reach = Math.max(this.R * 1.5, 13 / k);
     let best = -1, bd = reach * reach;
-    for (let i = 0; i < this.n; i++) { const dx = this.x[i] - wx, dy = this.y[i] - wy, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
+    for (let i = 0; i < this.n; i++) { if (this.gaSeat[i]) continue; const dx = this.x[i] - wx, dy = this.y[i] - wy, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
     return best;
   }
   sectionAt(sx, sy) {
@@ -257,7 +257,8 @@ export class SeatMap {
       return inside;
     });
   }
-  get seatLevel() { return SEAT_R * this.view.k >= 4.2; }
+  get seatLevel() { return this.R * this.view.k >= 4.2; }
+  isGa(si) { return si >= 0 && !!this.v.sections[si].ga; }
 
   /* ---------- input ---------- */
   bind() {
@@ -299,8 +300,9 @@ export class SeatMap {
   }
   hoverAt([x, y], e) {
     if (this.mode === 'rush') return;
-    if (this.seatLevel) this.setHover(this.seatAt(x, y), -1, e);
-    else this.setHover(-1, this.sectionAt(x, y), e);
+    const si = this.sectionAt(x, y);
+    if (this.isGa(si) || !this.seatLevel) this.setHover(-1, si, e);
+    else this.setHover(this.seatAt(x, y), -1, e);
   }
   setHover(seat, sec, e) {
     if (seat === this.hover && sec === this.hoverSec && seat < 0 && sec < 0) return;
@@ -311,8 +313,9 @@ export class SeatMap {
   }
   click([x, y], e) {
     if (this.mode === 'rush') return;
-    if (this.seatLevel) { const id = this.seatAt(x, y); if (id >= 0 && this.o.onSeat) this.o.onSeat(id, e.pointerType); return; }
     const si = this.sectionAt(x, y);
+    if (this.isGa(si)) { if (this.o.onGa) this.o.onGa(si, e.pointerType); return; }   // the floor: one click holds tickets, there are no spots to pick
+    if (this.seatLevel) { const id = this.seatAt(x, y); if (id >= 0 && this.o.onSeat) this.o.onSeat(id, e.pointerType); return; }
     if (si >= 0) this.zoomToSection(si); else this.animateTo(this.viewFor((x - this.view.x) / this.view.k, (y - this.view.y) / this.view.k, this.view.k * 1.8));
   }
   key(e) {
@@ -323,13 +326,14 @@ export class SeatMap {
       if (id < 0) { // start at the free seat nearest the middle of what is on screen
         const wx = (this.W / 2 - this.view.x) / this.view.k, wy = (this.H / 2 - this.view.y) / this.view.k;
         let bd = 1e12;
-        for (let i = 0; i < this.n; i++) { if (this.state[i]) continue; const d = (this.x[i] - wx) ** 2 + (this.y[i] - wy) ** 2; if (d < bd) { bd = d; id = i; } }
+        for (let i = 0; i < this.n; i++) { if (this.state[i] || this.gaSeat[i]) continue; const d = (this.x[i] - wx) ** 2 + (this.y[i] - wy) ** 2; if (d < bd) { bd = d; id = i; } }
       } else {
         let best = -1, bs = 1e12;
         for (let i = 0; i < this.n; i++) {
+          if (this.gaSeat[i]) continue;
           const dx = this.x[i] - this.x[id], dy = this.y[i] - this.y[id];
           const along = dx * dir[0] + dy * dir[1], perp = Math.abs(dx * dir[1] - dy * dir[0]);
-          if (along < 1 || perp > along * 1.2 + 4) continue;
+          if (along < this.R * 0.6 || perp > along * 1.2 + this.R * 1.5) continue;
           const s = along + perp * 2.2; if (s < bs) { bs = s; best = i; }
         }
         if (best >= 0) id = best;
@@ -337,7 +341,7 @@ export class SeatMap {
       if (id < 0) return;
       this.cursor = id;
       const sx = this.x[id] * this.view.k + this.view.x, sy = this.y[id] * this.view.k + this.view.y;
-      if (!this.seatLevel || sx < 30 || sx > this.W - 30 || sy < 30 || sy > this.H - 30) this.animateTo(this.viewFor(this.x[id], this.y[id], Math.max(this.view.k, 8 / SEAT_R)), 180);
+      if (!this.seatLevel || sx < 30 || sx > this.W - 30 || sy < 30 || sy > this.H - 30) this.animateTo(this.viewFor(this.x[id], this.y[id], Math.max(this.view.k, 8 / this.R)), 180);
       else this.draw();
       if (this.o.onFocusSeat) this.o.onFocusSeat(id);
     } else if ((e.key === 'Enter' || e.key === ' ') && this.cursor >= 0) { e.preventDefault(); if (this.o.onSeat) this.o.onSeat(this.cursor, 'key'); }

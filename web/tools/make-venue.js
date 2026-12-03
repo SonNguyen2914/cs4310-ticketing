@@ -1,183 +1,168 @@
 #!/usr/bin/env node
-// Generates web/public/venue.json: Harborlight Arena, exactly 5,000 seats.
+// Generates web/public/venue.json: Sphere (Las Vegas) in its concert layout
+// with a general-admission floor: 17,600 reserved seats + 2,400 standing
+// floor tickets = 20,000.
 //   node web/tools/make-venue.js
 //
-// End-stage arena: stage at the top, floor blocks in front of it, a lower
-// bowl (100s) and an upper bowl (200s) in a horseshoe around the floor.
-// Seat id = index = the C server's seat number (0..4999).
+// What follows the published layout (seating guides, checked Dec 2026):
+//   100 Level  sections 101-110, rows 12-37 (rows 1-11 make way for the GA floor)
+//   200 Level  sections 201-211, 21 rows
+//   300 Level  sections 301-311, 20 rows; wheelchair spaces at the top of 304, 306, 308
+//   400 Level  sections 401-411, 25 rows
+//   17,600 seats; 20,000 with the standing floor
+// What does not: seats per row are not published, so the 17,600 are spread
+// over the rows by arc length, and the drawing is ours (levels that are
+// stacked in the building are drawn as rings, one outside the other).
+//
+// Seat id = index = the C server's seat number. Ids 0..17599 are seats;
+// 17600..19999 are floor tickets (no assigned spot).
 //
 // File format (compact; the page and the gateway expand it):
-//   w, h           drawing size in map units
-//   stage, mix     rectangles {x, y, w, h}
+//   cx, cy         centre of the bowl
 //   tiers[]        {price, name}; a section's `tier` is an index into this
-//   sections[]     {id, name, level, tier, poly:[[x,y]...], lx, ly,
-//                   rows:[{label, first, count}]}   first = id of seat 1
-//   xy[]           x0, y0, x1, y1, ... in tenths of a map unit
+//   sections[]     {id, name, level, tier, ga?, poly:[[x,y]...], lx, ly, rows:[...]}
+//   rows[]         {label, first, count, g}   first = id of seat 1
+//                  g = [r, a0, da]         arc row: seat i at angle a0 + i*da,
+//                                          x = cx - r*cos(a), y = cy + r*sin(a)
+//                  g = [x0, y0, dx, dy]    straight row: seat i at (x0 + i*dx, y0 + i*dy)
 //   acc[]          ids of accessible seats
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 
-const TOTAL = 5000;
-const P = 7.4;      // seat pitch along a row
-const RP = 8.0;     // row pitch
-const AISLE = 15;
-const CX = 500;
-const CY = 318;     // centre of the horseshoe's curved end
-const TIERS = [
-  { price: 189, name: 'Floor front' },
-  { price: 149, name: 'Floor' },
-  { price: 119, name: 'Lower bowl, side' },
-  { price: 89, name: 'Lower bowl, end' },
-  { price: 59, name: 'Upper bowl, side' },
-  { price: 39, name: 'Upper bowl, end' },
+const SEATS = 17600, GA = 2400;
+const P = 5.6;            // seat pitch along a row
+const RP = P * 0.7;       // row pitch (the bowl is steep: rows sit closer than seats)
+const AISLE = 9;
+const EXTRA = (5 * Math.PI) / 180;   // the bowl wraps a little past a half circle
+const LEVELS = [
+  { name: '100 Level', base: 100, sections: 10, rows: 26, firstRow: 12, gap: 0 },
+  { name: '200 Level', base: 200, sections: 11, rows: 21, firstRow: 1, gap: 12 },
+  { name: '300 Level', base: 300, sections: 11, rows: 20, firstRow: 1, gap: 12 },
+  { name: '400 Level', base: 400, sections: 11, rows: 25, firstRow: 1, gap: 6 },
 ];
-const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'.split(''); // no I or O, as on real tickets
+const TIERS = [
+  { price: 275, name: '200 Level, center' },
+  { price: 245, name: '100 Level, center' },
+  { price: 225, name: 'GA Floor, standing' },
+  { price: 195, name: '100 and 200 Level, sides' },
+  { price: 145, name: '300 Level' },
+  { price: 89, name: '400 Level' },
+];
+const tierOf = (level, n) => {
+  if (level.base === 100) return n >= 4 && n <= 7 ? 1 : 3;
+  if (level.base === 200) return n >= 4 && n <= 8 ? 0 : 3;
+  return level.base === 300 ? 4 : 5;
+};
 
-const sections = [];
-const xy = [];
-const acc = [];
-let nextId = 0;
-
-function addSection(sec, rows) { // rows: [{label, seats:[[x,y]...]}]
-  sec.rows = rows.map((r) => {
-    const first = nextId;
-    for (const [x, y] of r.seats) { xy.push(Math.round(x * 10), Math.round(y * 10)); nextId++; }
-    return { label: r.label, first, count: r.seats.length };
-  });
-  sections.push(sec);
-  return sec;
-}
-const pad = (pts) => pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
-
-/* ---- floor: rectangular blocks, rows numbered from the stage ---- */
-function floorBlock(id, x0, y0, cols, nrows, tier) {
-  const rows = [];
-  for (let r = 0; r < nrows; r++) {
-    const seats = [];
-    for (let c = 0; c < cols; c++) seats.push([x0 + c * P, y0 + r * RP]);
-    rows.push({ label: String(r + 1), seats });
-  }
-  const w = (cols - 1) * P, h = (nrows - 1) * RP, m = 6;
-  addSection({
-    id, name: 'Floor ' + id, level: 'Floor', tier,
-    poly: pad([[x0 - m, y0 - m], [x0 + w + m, y0 - m], [x0 + w + m, y0 + h + m], [x0 - m, y0 + h + m]]),
-    lx: x0 + w / 2, ly: y0 + h / 2,
-  }, rows);
-}
-const FCOLS = 13, FW = (FCOLS - 1) * P, FGAP = 20;
-const fx = [CX - FW / 2 - FGAP - FW, CX - FW / 2, CX + FW / 2 + FGAP];
-const FY1 = 150, FR1 = 9, FY2 = FY1 + (FR1 - 1) * RP + 24, FR2 = 9, FY3 = FY2 + (FR2 - 1) * RP + 24, FR3 = 6;
-['A', 'B', 'C'].forEach((id, i) => floorBlock(id, fx[i], FY1, FCOLS, FR1, 0));
-['D', 'E', 'F'].forEach((id, i) => floorBlock(id, fx[i], FY2, FCOLS, FR2, 1));
-floorBlock('G', fx[0], FY3, FCOLS, FR3, 1);
-floorBlock('H', fx[2], FY3, FCOLS, FR3, 1);
-const mix = { x: CX - 34, y: FY3 + 6, w: 68, h: 30 };
-
-/* ---- bowls: straight side sections, then wedges around the curved end ---- */
-// Side section: rows step outward in x, seats run along y.
-function sideSection(id, level, tier, side, r0, nrows, yTop, nseats) {
-  const rows = [];
-  for (let r = 0; r < nrows; r++) {
-    const x = CX + side * (r0 + r * RP);
-    const seats = [];
-    for (let s = 0; s < nseats; s++) seats.push([x, yTop + s * P]);
-    rows.push({ label: LETTERS[r], seats });
-  }
-  const xa = CX + side * (r0 - 6), xb = CX + side * (r0 + (nrows - 1) * RP + 6);
-  const ya = yTop - 6, yb = yTop + (nseats - 1) * P + 6;
-  addSection({
-    id, name: 'Section ' + id, level, tier,
-    poly: pad([[xa, ya], [xb, ya], [xb, yb], [xa, yb]]),
-    lx: (xa + xb) / 2, ly: (ya + yb) / 2,
-  }, rows);
-}
-// Wedge k of K on the curved end. phi runs 0 (left) .. PI (right) through the bottom.
-const at = (r, phi) => [CX - r * Math.cos(phi), CY + r * Math.sin(phi)];
-function wedge(id, level, tier, k, K, r0, nrows) {
-  const rows = [];
-  for (let i = 0; i < nrows; i++) {
-    const r = r0 + i * RP;
-    const a0 = (k * Math.PI) / K + AISLE / 2 / r, a1 = ((k + 1) * Math.PI) / K - AISLE / 2 / r;
-    const n = Math.floor(((a1 - a0) * r) / P) + 1;
-    const mid = (a0 + a1) / 2, step = P / r;
-    const seats = [];
-    for (let s = 0; s < n; s++) seats.push(at(r, mid + (s - (n - 1) / 2) * step));
-    rows.push({ label: LETTERS[i], seats });
-  }
-  const ri = r0 - 6, ro = r0 + (nrows - 1) * RP + 6;
-  const b0 = (k * Math.PI) / K, b1 = ((k + 1) * Math.PI) / K;
-  const edge = (r, g) => { const out = []; for (let j = 0; j <= 8; j++) out.push(at(r, b0 + g / r + ((b1 - b0 - (2 * g) / r) * j) / 8)); return out; };
-  const g = AISLE / 2 - 4;
-  const [lx, ly] = at((ri + ro) / 2, (b0 + b1) / 2);
-  addSection({ id, name: 'Section ' + id, level, tier, poly: pad([...edge(ri, g), ...edge(ro, g).reverse()]), lx, ly }, rows);
-}
-
-function bowl(base, level, r0, nrows, sideSeats, sideCount, K, tierSide, tierEnd, endFrom, endTo) {
-  const len = (sideSeats - 1) * P;
-  const yEnd = CY - AISLE / 2;                       // side sections stop where the curve starts
-  const tops = [];
-  for (let i = 0; i < sideCount; i++) tops.unshift(yEnd - len - i * (len + AISLE));
-  let n = base + 1;
-  tops.forEach((y) => sideSection(String(n++), level, tierSide, -1, r0, nrows, y, sideSeats));   // left, from the stage
-  for (let k = 0; k < K; k++) wedge(String(n++), level, k >= endFrom && k <= endTo ? tierEnd : tierSide, k, K, r0, nrows);
-  [...tops].reverse().forEach((y) => sideSection(String(n++), level, tierSide, 1, r0, nrows, y, sideSeats)); // right, back to the stage
-}
-const LOWER_R0 = 196, LOWER_ROWS = 13;
-const UPPER_R0 = LOWER_R0 + (LOWER_ROWS - 1) * RP + 30, UPPER_ROWS = 12;
-bowl(100, 'Lower bowl', LOWER_R0, LOWER_ROWS, 12, 2, 6, 2, 3, 1, 4);
-bowl(200, 'Upper bowl', UPPER_R0, UPPER_ROWS, 13, 2, 8, 4, 5, 2, 5);
-
-/* ---- trim to exactly TOTAL: shorten the top rows of upper-bowl sections ---- */
-let total = nextId;
-if (total < TOTAL) throw new Error(`only ${total} seats; raise a parameter`);
-if (total > TOTAL) {
-  // Rebuild ids without the trimmed seats: drop from the right-hand end of the
-  // highest rows of the upper end sections, one seat per section per pass.
-  const drop = new Set();
-  const upper = sections.filter((s) => s.level === 'Upper bowl');
-  for (let depth = 0; total - drop.size > TOTAL && depth < 4; depth++) {
-    for (let take = 0; take < 3 && total - drop.size > TOTAL; take++) {
-      for (const s of upper) {
-        if (total - drop.size <= TOTAL) break;
-        const row = s.rows[s.rows.length - 1 - depth];
-        const id = row.first + row.count - 1 - take;
-        if (take < row.count - 4) drop.add(id);
+// Rows of every level for a given floor radius r0: [{level, k, row, r, a0, da, n}]
+function layout(r0) {
+  const out = [];
+  let r = r0;
+  for (const L of LEVELS) {
+    r += L.gap;
+    L.r0 = r;
+    const span = (Math.PI + 2 * EXTRA) / L.sections;
+    for (let i = 0; i < L.rows; i++, r += RP) {
+      for (let k = 0; k < L.sections; k++) {
+        const a0 = -EXTRA + k * span + AISLE / 2 / r, a1 = -EXTRA + (k + 1) * span - AISLE / 2 / r;
+        const n = Math.floor(((a1 - a0) * r) / P) + 1, da = P / r;
+        out.push({ L, k, i, r, a0: (a0 + a1) / 2 - ((n - 1) / 2) * da, da, n });
       }
     }
+    r -= RP;
+    L.r1 = r;
   }
-  if (total - drop.size !== TOTAL) throw new Error(`cannot trim ${total} to ${TOTAL}`);
-  const nxy = [];
-  let id = 0;
-  for (const s of sections) for (const row of s.rows) {
-    const first = id;
-    for (let i = 0; i < row.count; i++) {
-      const old = row.first + i;
-      if (drop.has(old)) continue;
-      nxy.push(xy[old * 2], xy[old * 2 + 1]); id++;
-    }
-    row.first = first; row.count = id - first;
-  }
-  xy.length = 0; xy.push(...nxy); total = id;
+  return out;
 }
+const count = (rows) => rows.reduce((a, x) => a + x.n, 0);
 
-/* ---- accessible seats: both ends of the top row in lower-bowl sections and floor G/H ---- */
-for (const s of sections) {
-  if (s.level !== 'Lower bowl' && s.id !== 'G' && s.id !== 'H') continue;
-  const row = s.rows[s.rows.length - 1];
-  acc.push(row.first, row.first + 1, row.first + row.count - 2, row.first + row.count - 1);
+// smallest floor radius that fits 17,600 seats, then take the few extra seats off the top rows
+let lo = 60, hi = 600;
+while (hi - lo > 0.01) { const mid = (lo + hi) / 2; if (count(layout(mid)) >= SEATS) hi = mid; else lo = mid; }
+const R0 = Math.ceil(hi * 10) / 10;
+const rows = layout(R0);
+let extra = count(rows) - SEATS;
+const top = LEVELS[3];
+for (let pass = 0; extra > 0 && pass < 6; pass++) {
+  for (let back = 0; back < 3 && extra > 0; back++) {
+    for (const x of rows) {
+      if (extra > 0 && x.L === top && x.i === top.rows - 1 - back && x.n > 8) { x.n--; x.a0 += x.da / 2; extra--; }
+    }
+  }
 }
+if (extra !== 0) throw new Error('could not reach ' + SEATS);
+
+const R_OUT = top.r1 + 14;
+const CX = Math.ceil(R_OUT + 20), CY = Math.ceil(0.72 * R0 + 40);
+const r1 = (v) => Math.round(v * 10) / 10, r5 = (v) => Math.round(v * 1e5) / 1e5;
+const at = (r, a) => [r1(CX - r * Math.cos(a)), r1(CY + r * Math.sin(a))];
+
+const sections = [], acc = [];
+let nextId = 0;
+for (const L of LEVELS) {
+  const span = (Math.PI + 2 * EXTRA) / L.sections;
+  for (let k = 0; k < L.sections; k++) {
+    const id = String(L.base + k + 1);
+    const mine = rows.filter((x) => x.L === L && x.k === k);
+    const srows = mine.map((x) => {
+      const row = { label: String(L.firstRow + x.i), first: nextId, count: x.n, g: [r1(x.r), r5(x.a0), r5(x.da)] };
+      nextId += x.n;
+      return row;
+    });
+    if (['304', '306', '308'].includes(id)) { // wheelchair spaces at the top of these sections
+      const t = srows[srows.length - 1];
+      for (let i = 0; i < 4; i++) acc.push(t.first + i, t.first + t.count - 1 - i);
+    }
+    const b0 = -EXTRA + k * span, b1 = b0 + span, g = AISLE / 2 - 2.5;
+    const edge = (r) => Array.from({ length: 9 }, (_, j) => at(r, b0 + g / r + ((span - (2 * g) / r) * j) / 8));
+    const [lx, ly] = at((L.r0 + L.r1) / 2, (b0 + b1) / 2);
+    sections.push({ id, name: 'Section ' + id, level: L.name, tier: tierOf(L, k + 1), poly: [...edge(L.r0 - 4), ...edge(L.r1 + 4).reverse()], lx, ly, rows: srows });
+  }
+}
+if (nextId !== SEATS) throw new Error('seat ids ' + nextId);
+
+/* ---- stage and standing floor ---- */
+const stage = { x: r1(CX - 0.62 * R0), y: r1(CY - 0.66 * R0), w: r1(1.24 * R0), h: r1(0.42 * R0) };
+const FR = R0 - 9, yTop = stage.y + stage.h + 8;
+let gp = 5.2, grid;
+for (;; gp -= 0.02) { // tighten the grid until 2,400 spots fit between the stage and the first row
+  grid = [];
+  for (let y = yTop + 4; y < CY + FR - 3; y += gp) {
+    const half = Math.sqrt(Math.max(0, (FR - 4) ** 2 - (y - CY) ** 2));
+    const n = Math.floor((2 * half) / gp) + 1;
+    if (half > 0 && n > 1) grid.push({ y, n, x0: CX - ((n - 1) * gp) / 2 });
+  }
+  if (grid.reduce((a, x) => a + x.n, 0) >= GA) break;
+}
+let over = grid.reduce((a, x) => a + x.n, 0) - GA;
+for (let i = grid.length - 1; over > 0; i = i > 0 ? i - 1 : grid.length - 1) { // trim the rows farthest from the stage
+  const cut = Math.min(over, Math.max(0, grid[i].n - 2), 2);
+  grid[i].n -= cut; grid[i].x0 += (cut * gp) / 2; over -= cut;
+}
+const a0f = Math.asin((yTop - CY) / FR);
+const floorPoly = Array.from({ length: 33 }, (_, j) => { const a = a0f + ((Math.PI - 2 * a0f) * j) / 32; return [r1(CX - FR * Math.cos(a)), r1(CY + FR * Math.sin(a))]; });
+sections.push({
+  id: 'GA', name: 'GA Floor', level: 'Floor', tier: 2, ga: true, poly: floorPoly, lx: CX, ly: r1(CY + FR * 0.45),
+  rows: grid.filter((x) => x.n > 0).map((x) => { const row = { label: 'GA', first: nextId, count: x.n, g: [r1(x.x0), r1(x.y), r1(gp), 0] }; nextId += x.n; return row; }),
+});
+if (nextId !== SEATS + GA) throw new Error('ticket ids ' + nextId);
 acc.sort((a, b) => a - b);
 
-const R_OUT = UPPER_R0 + (UPPER_ROWS - 1) * RP + 26;
+// outline of the building: the bowl, closed by the screen wall behind the stage
+const RS = R_OUT + 10, ye = CY - RS * Math.sin(EXTRA), ax = RS * Math.cos(EXTRA), shell = [];
+for (let j = 0; j <= 48; j++) shell.push(at(RS, -EXTRA + ((Math.PI + 2 * EXTRA) * j) / 48));   // left, round the bottom, right
+for (let j = 1; j < 24; j++) { const t = (Math.PI * j) / 24; shell.push([r1(CX + ax * Math.cos(t)), r1(ye - (ye - 14) * Math.sin(t))]); } // over the top
+
 const venue = {
-  name: 'Harborlight Arena', w: 1000, h: Math.ceil(CY + R_OUT + 14),
-  stage: { x: CX - 120, y: 52, w: 240, h: 66 }, mix,
-  bowl: { cx: CX, cy: CY, r: R_OUT, top: 30 },
-  tiers: TIERS, sections, xy, acc,
+  name: 'Sphere', city: 'Las Vegas', w: 2 * CX, h: Math.ceil(CY + R_OUT + 24), cx: CX, cy: CY,
+  seatR: r1(P * 0.3), seats: SEATS, total: SEATS + GA,
+  stage, shell, tiers: TIERS, sections, acc,
 };
 const out = path.join(__dirname, '..', 'public', 'venue.json');
 fs.writeFileSync(out, JSON.stringify(venue));
 const by = {};
 for (const s of sections) by[s.level] = (by[s.level] || 0) + s.rows.reduce((a, r) => a + r.count, 0);
-console.log(`${total} seats, ${sections.length} sections`, by, `${(fs.statSync(out).size / 1024).toFixed(1)} KB`, `h=${venue.h}`);
+const perRow = LEVELS.map((L) => { const m = rows.filter((x) => x.L === L); return `${L.base}: ${Math.min(...m.map((x) => x.n))}-${Math.max(...m.map((x) => x.n))}`; });
+console.log(`${nextId} tickets, ${sections.length} sections`, by, 'seats per row', perRow.join(', '),
+  `r0=${R0} size=${venue.w}x${venue.h} ${(fs.statSync(out).size / 1024).toFixed(1)} KB`);

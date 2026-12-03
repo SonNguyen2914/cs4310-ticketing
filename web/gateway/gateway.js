@@ -71,21 +71,28 @@ function createGateway(opts = {}) {
   const TRUST_PROXY = env.TRUST_PROXY === '1';
   const SECRET = crypto.randomBytes(32);
   const venue = JSON.parse(fs.readFileSync(opts.venue || env.VENUE_JSON || path.join(__dirname, '..', 'public', 'venue.json'), 'utf8'));
-  const N = venue.xy.length / 2;
+  const N = venue.total;
 
-  // rows of adjacent seats, for "best available" and the bots
+  // Seat positions from the venue file (see web/tools/make-venue.js), then rows of
+  // adjacent seats for "best available" and the bots. Floor (GA) tickets have no
+  // assigned spot, so any free one will do.
+  const stageX = venue.stage.x + venue.stage.w / 2, stageY = venue.stage.y + venue.stage.h;
+  const dist = new Float32Array(N);
   const rows = [];
-  const tierOf = new Uint8Array(N);
-  for (const sec of venue.sections) for (const r of sec.rows) {
-    let d = 0;
-    for (let i = 0; i < r.count; i++) {
-      const id = r.first + i;
-      tierOf[id] = sec.tier;
-      d += Math.hypot(venue.xy[id * 2] / 10 - 500, venue.xy[id * 2 + 1] / 10 - (venue.stage.y + venue.stage.h));
+  let ga = null;                                  // {first, count, tier, section}
+  for (const sec of venue.sections) {
+    if (sec.ga) { const f = sec.rows[0].first; ga = { first: f, count: sec.rows.reduce((a, r) => a + r.count, 0), tier: sec.tier, section: sec.id }; continue; }
+    for (const r of sec.rows) {
+      for (let i = 0; i < r.count; i++) {
+        const g = r.g, a = g[1] + i * g[2];
+        const x = g.length === 3 ? venue.cx - g[0] * Math.cos(a) : g[0] + i * g[2];
+        const y = g.length === 3 ? venue.cy + g[0] * Math.sin(a) : g[1] + i * g[3];
+        dist[r.first + i] = Math.hypot(x - stageX, y - stageY);
+      }
+      rows.push({ first: r.first, count: r.count, tier: sec.tier, section: sec.id });
     }
-    rows.push({ first: r.first, count: r.count, tier: sec.tier, section: sec.id, dist: d / r.count });
   }
-  const seatDist = (id) => Math.hypot(venue.xy[id * 2] / 10 - 500, venue.xy[id * 2 + 1] / 10 - (venue.stage.y + venue.stage.h));
+  const seatDist = (id) => dist[id];
 
   let proc = null, pool = [], mapConn = null, botConn = null, rr = 0;
   let ready = false, closed = false;
@@ -140,7 +147,7 @@ function createGateway(opts = {}) {
     for (const s of sessions.values()) { if (s.held.size) s.expired.push(...s.held.keys()); s.held.clear(); }
     round++; roundStart = Date.now();
     // Bot buyers take part of the house before doors: runs of neighbours, more in the better tiers.
-    const want = [0.78, 0.7, 0.62, 0.52, 0.45, 0.36];
+    const want = [0.8, 0.78, 0.72, 0.62, 0.5, 0.38];
     const jobs = [];
     let bot = 1;
     for (const r of rows) {
@@ -153,6 +160,12 @@ function createGateway(opts = {}) {
           jobs.push(buyAs((l) => botConn.send(l), 1 + (bot++ % 999), ids));
         }
         i += run + (Math.random() < 0.3 ? 1 : 0);
+      }
+    }
+    if (ga) { // most of the floor is gone before doors
+      for (let i = 0; i < ga.count * want[ga.tier]; i += 8) {
+        const ids = Array.from({ length: Math.min(8, ga.count - i) }, (_, k) => ga.first + i + k);
+        jobs.push(buyAs((l) => botConn.send(l), 1 + (bot++ % 999), ids));
       }
     }
     await Promise.all(jobs);
@@ -204,7 +217,7 @@ function createGateway(opts = {}) {
       } else if (phase === 'soldout' && now >= resetAt) {
         await newRound(true);
       } else if (phase === 'onsale' && now >= nextBot) {
-        nextBot = now + 5000 + rnd(9000);
+        nextBot = now + 3000 + rnd(5000);
         if (now - lastActivity < 15 * 60e3) botBuy().catch(() => {});
       }
     } catch (e) { /* the exit handler restarts the server */ } finally { ticking = false; }
@@ -212,11 +225,16 @@ function createGateway(opts = {}) {
   const snapshotLite = () => ({ round, phase, counts, resetAt, now: Date.now() });
   async function botBuy() {
     const n = 1 + rnd(4);
-    const pick = pickBlock(n, null, null, 40);
+    const pick = ga && Math.random() < 0.15 ? pickBlock(n, null, ga.section) : pickBlock(n, null, null, 40);
     if (pick) await buyAs(botCmd, 1 + rnd(999), pick);
   }
   // Best block of n neighbours that MAP says are free. `spread` > 1 picks at random among the best few.
   function pickBlock(n, tiers, section, spread = 1, skip = null) {
+    if (ga && (section === ga.section || (!section && tiers && tiers.length === 1 && tiers[0] === ga.tier))) {
+      const ids = [];                              // the floor: any n free tickets
+      for (let id = ga.first; id < ga.first + ga.count && ids.length < n; id++) if (cur[id] === 'F' && !(skip && skip.has(id))) ids.push(id);
+      return ids.length === n ? ids : null;
+    }
     const cands = [];
     for (const r of rows) {
       if (tiers && !tiers.includes(r.tier)) continue;

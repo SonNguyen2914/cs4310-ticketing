@@ -5,7 +5,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const num = (x) => Number(x || 0).toLocaleString('en-US', { maximumFractionDigits: 1 });
 const LIVE = ((window.GATEFOLD && window.GATEFOLD.live) || '') + '/live/';
-const EVENT = { artist: 'Ostra Vale', tour: 'Low Orbit Tour', when: 'Sat, Mar 13, 2027 · 8:00 PM', where: 'Harborlight Arena, Port Calder' };
+const EVENT = { artist: 'ILLENIUM', tour: 'ODYSSEY at Sphere', when: '2026 residency', where: 'Sphere, Las Vegas' };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: keep going without it */ } },
@@ -13,7 +13,7 @@ const store = {
 
 let venue, map, rushMap;
 let token = store.get('gf-token', null);
-let tickets = store.get('gf-tickets', []);
+let tickets = store.get('gf-tickets-sphere', []);
 const mine = new Map();           // seat -> expiresAt (server clock)
 const pending = new Set();
 let skew = 0, round = 0, phase = 'starting', resetAt = 0, online = false, maxSeats = 8;
@@ -27,8 +27,9 @@ function toast(msg) {
 }
 const say = (msg) => { $('#live').textContent = ''; setTimeout(() => { $('#live').textContent = msg; }, 30); };
 const busy = (btn, on) => { btn.classList.toggle('busy', on); btn.disabled = on; };
-const shortSeat = (i) => `${i.level === 'Floor' ? i.sectionName : 'Sec ' + i.section} · Row ${i.row} · Seat ${i.num}`;
-const longSeat = (i) => `${i.sectionName}, row ${i.row}, seat ${i.num}, $${i.price}`;
+const shortSeat = (i) => (i.ga ? 'GA Floor · Standing' : `Sec ${i.section} · Row ${i.row} · Seat ${i.num}`);
+const longSeat = (i) => (i.ga ? `GA Floor ticket, standing, $${i.price}` : `${i.sectionName}, row ${i.row}, seat ${i.num}, $${i.price}`);
+const plural = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
 /* ---------- live API ---------- */
 async function newSession() {
@@ -141,10 +142,11 @@ async function best(section, btn = $('#best')) {
   const j = await live('best', { n: qty, tiers: tiersOn ? [...tiersOn] : undefined, section });
   busy(btn, false);
   if (j.ok) {
-    applyMine(j); showMap(); map.zoomToSeats(j.seats);
+    applyMine(j);
     const i = map.info(j.seats[0]);
-    toast(`${j.seats.length === 1 ? '1 seat' : j.seats.length + ' seats'} held: ${i.level === 'Floor' ? i.sectionName : 'Sec ' + i.section}, Row ${i.row}`);
-  } else if (j.reason === 'none') toast(qty > 1 ? `No ${qty} seats together there. Try fewer, or another price.` : 'Nothing left there. Try another price.');
+    if (i.ga) toast(`${plural(j.seats.length, 'GA Floor ticket', 'GA Floor tickets')} held`);
+    else { showMap(); map.zoomToSeats(j.seats); toast(`${plural(j.seats.length, 'seat', 'seats')} held: Sec ${i.section}, Row ${i.row}`); }
+  } else if (j.reason === 'none') toast(section === 'GA' ? 'The floor is sold out.' : qty > 1 ? `No ${qty} seats together there. Try fewer, or another price.` : 'Nothing left there. Try another price.');
   else fail(j);
 }
 async function checkout() {
@@ -155,8 +157,8 @@ async function checkout() {
   const got = (j.tickets || []).map((t) => ({ ...map.info(t.seat), code: t.code, round: t.round, at: Date.now() }));
   applyMine(j);
   if (!got.length) { toast('Your hold ran out before checkout. Those seats are back on sale.'); return; }
-  tickets = [...got, ...tickets].slice(0, 60); store.set('gf-tickets', tickets); renderTickets();
-  $('#done-sub').textContent = `${got.length === 1 ? '1 ticket' : got.length + ' tickets'} · ${EVENT.artist} · ${EVENT.when}` + (j.lost && j.lost.length ? `. ${j.lost.length} seat${j.lost.length > 1 ? 's' : ''} ran out before you finished.` : '');
+  tickets = [...got, ...tickets].slice(0, 60); store.set('gf-tickets-sphere', tickets); renderTickets();
+  $('#done-sub').textContent = `${plural(got.length, 'demo ticket', 'demo tickets')} · ${EVENT.artist} · ${EVENT.tour}` + (j.lost && j.lost.length ? `. ${j.lost.length} seat${j.lost.length > 1 ? 's' : ''} ran out before you finished.` : '');
   $('#done-tickets').innerHTML = got.map(ticketCard).join('');
   $('#cart').classList.remove('open');
   $('#done').showModal();
@@ -171,10 +173,10 @@ function renderCart() {
   let total = 0;
   $('#cart-list').innerHTML = ids.map((id) => {
     const i = map.info(id); total += i.price;
-    return `<li><div class="where"><b>${esc(shortSeat(i))}</b><small>${esc(venue.tiers[i.tier].name)}${i.acc ? ' · Accessible' : ''}</small></div>
+    return `<li><div class="where"><b>${esc(shortSeat(i))}</b><small>${i.ga ? 'No assigned spot' : esc(venue.tiers[i.tier].name)}${i.acc ? ' · Accessible' : ''}</small></div>
       <span class="price">$${i.price}</span><button class="rm" data-rm="${id}" aria-label="Remove ${esc(longSeat(i))}">✕</button></li>`;
   }).join('');
-  $('#cart-count').textContent = ids.length === 1 ? '1 seat' : ids.length + ' seats';
+  $('#cart-count').textContent = plural(ids.length, 'ticket', 'tickets');
   $('#cart-total').textContent = $('#cart-total-top').textContent = '$' + num(total);
   tickTimer();
 }
@@ -195,9 +197,9 @@ function bars(code) { // decorative stripes derived from the code
   for (const ch of code.replace('-', '')) { const w = 2 + (ch.charCodeAt(0) % 4), gap = 1 + (ch.charCodeAt(0) % 3); stops.push(`var(--ink) ${x}% ${x + w}%`, `transparent ${x + w}% ${x + w + gap}%`); x += w + gap; }
   return `linear-gradient(90deg, ${stops.join(', ')}, transparent ${x}%)`;
 }
-const ticketCard = (t) => `<article class="ticket" aria-label="Ticket: ${esc(t.sectionName)}, row ${esc(t.row)}, seat ${t.num}">
-  <div class="main"><b>${EVENT.artist}</b><small>${EVENT.tour} · ${EVENT.when}</small><small>${EVENT.where}</small>
-    <div class="seatline"><div>${t.level === 'Floor' ? 'Floor' : 'Sec'}<strong>${esc(t.section)}</strong></div><div>Row<strong>${esc(t.row)}</strong></div><div>Seat<strong>${t.num}</strong></div><div>Price<strong>$${t.price}</strong></div></div></div>
+const ticketCard = (t) => `<article class="ticket" aria-label="Demo ticket: ${esc(t.ga ? 'GA Floor, standing' : `${t.sectionName}, row ${t.row}, seat ${t.num}`)}">
+  <div class="main"><b>${EVENT.artist}</b><small>${EVENT.tour}</small><small>${EVENT.where} · demo ticket</small>
+    <div class="seatline">${t.ga ? '<div>Floor<strong>GA</strong></div><div>Spot<strong>Standing</strong></div>' : `<div>Sec<strong>${esc(t.section)}</strong></div><div>Row<strong>${esc(t.row)}</strong></div><div>Seat<strong>${t.num}</strong></div>`}<div>Price<strong>$${t.price}</strong></div></div></div>
   <div class="stub"><div class="bars" aria-hidden="true" style="background:${bars(t.code)}"></div><code>${esc(t.code)}</code></div></article>`;
 function renderTickets() {
   $('#tickets').innerHTML = tickets.length ? tickets.map(ticketCard).join('')
@@ -212,7 +214,7 @@ function renderList() {
   const rows = venue.sections.map((s, si) => ({ s, si, left: map.avail[si] }))
     .filter((r) => !tiersOn || tiersOn.has(r.s.tier)).sort((a, b) => a.s.tier - b.s.tier || a.si - b.si);
   $('#listbox').innerHTML = rows.map(({ s, left }) => `<div class="sec-row${left < qty ? ' gone' : ''}">
-    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${esc(s.level)} · $${venue.tiers[s.tier].price}</small></div>
+    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : esc(s.level)} · $${venue.tiers[s.tier].price}</small></div>
     <span class="left">${left ? num(left) + ' left' : 'Sold out'}</span>
     <button class="btn" data-sec="${esc(s.id)}" ${left < qty ? 'disabled' : ''} aria-label="Hold the best ${qty} in ${esc(s.name)}, $${venue.tiers[s.tier].price} each">Hold ${qty}</button></div>`).join('')
     || '<div class="empty"><b>No sections at that price</b>Turn a price back on above.</div>';
@@ -238,14 +240,19 @@ async function runRush() {
     for (let i = 0; i < rushMap.n; i++) { const ch = sm[i]; rushMap.state[i] = ch === '0' ? 0 : ch === '1' ? 1 : ch === 'h' ? 2 : 3; }
     // fill the house in over about a second
     const order = [...Array(rushMap.n).keys()].sort(() => Math.random() - 0.5);
-    rushMap.shown = new Uint8Array(rushMap.n);
+    const shown = rushMap.shown = new Uint8Array(rushMap.n), per = Math.ceil(rushMap.n / 45);
     let at = 0;
-    const step = () => { for (let c = 0; c < 140 && at < order.length; c++) rushMap.shown[order[at++]] = 1; rushMap.paint(); if (at < order.length) rushMap.frame(step); else { rushMap.shown = null; rushMap.draw(); } };
+    const step = () => {
+      if (rushMap.shown !== shown) return;                 // a newer run took over
+      for (let c = 0; c < per && at < order.length; c++) shown[order[at++]] = 1;
+      rushMap.paint();
+      if (at < order.length) rushMap.frame(step); else { rushMap.shown = null; rushMap.draw(); }
+    };
     step();
-    const over = k.tickets_issued > 5000 || k.oversold_seats > 0 || k.seats_sold_twice > 0;
+    const over = k.tickets_issued > venue.total || k.oversold_seats > 0 || k.seats_sold_twice > 0;
     out.className = 'rush-result ' + (over ? 'badr' : 'good');
     out.innerHTML = over
-      ? `<b>${num(k.tickets_issued)} tickets for 5,000 seats</b><small>${num(k.seats_sold_twice)} seats sold twice, ${num(k.oversold_seats)} promised to two buyers · ${num(k.time)} s</small>`
+      ? `<b>${num(k.tickets_issued)} tickets for ${num(venue.total)} places</b><small>${num(k.seats_sold_twice)} sold twice, ${num(k.oversold_seats)} promised to two buyers · ${num(k.time)} s</small>`
       : `<b>${num(k.tickets_issued)} tickets, none twice</b><small>${num(k.time)} s · ${num(k.requests_per_s)} requests/s</small>`;
   } catch { out.innerHTML = '<span class="muted">The rush is busy right now. Try again in a few seconds.</span>'; }
   busy(btn, false);
@@ -289,7 +296,7 @@ function route() {
   const name = { '#/rush': 'rush', '#/tickets': 'tickets' }[location.hash] || 'event';
   for (const v of ['event', 'rush', 'tickets']) $('#view-' + v).hidden = v !== name;
   $$('.nav a').forEach((a) => (a.dataset.nav === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  document.title = { event: 'Ostra Vale · Low Orbit Tour · Gatefold', rush: 'On-sale rush · Gatefold', tickets: 'My tickets · Gatefold' }[name];
+  document.title = { event: 'ILLENIUM · ODYSSEY at Sphere · Gatefold demo', rush: 'On-sale rush · Gatefold demo', tickets: 'My tickets · Gatefold demo' }[name];
   if (name === 'rush' && venue) setupRush();
   for (const d of ['#done', '#eng']) if ($(d).open) $(d).close();
   window.scrollTo(0, 0);
@@ -311,7 +318,8 @@ function tip(h, x, y) {
     t.innerHTML = `${esc(shortSeat(i))} · $${i.price}${note ? `<small>${note}</small>` : ''}`;
   } else {
     const s = venue.sections[h.section];
-    t.innerHTML = `${esc(s.name)} · $${venue.tiers[s.tier].price}<small>${map.avail[h.section] ? num(map.avail[h.section]) + ' available' : 'Sold out'}</small>`;
+    const left = map.avail[h.section];
+    t.innerHTML = `${esc(s.name)} · $${venue.tiers[s.tier].price}<small>${!left ? 'Sold out' : s.ga ? `Standing · ${num(left)} left · click to hold ${qty}` : num(left) + ' available'}</small>`;
   }
   t.hidden = false; t.style.left = x + 'px'; t.style.top = y + 'px';
 }
@@ -329,7 +337,7 @@ async function start() {
   try { venue = await (await fetch('venue.json')).json(); } catch { $('#banner').hidden = false; $('#banner').textContent = 'The venue map did not load. Reload to try again.'; return; }
   await (document.fonts && document.fonts.ready);
   map = new SeatMap($('#map'), venue, {
-    onSeat, onHover: tip,
+    onSeat, onHover: tip, onGa: () => best('GA'),
     onFocusSeat: (id) => { const i = map.info(id); say(`${longSeat(i)}, ${mine.has(id) ? 'held for you' : map.state[id] ? 'taken' : 'available'}${i.acc ? ', accessible' : ''}`); },
   });
   route();

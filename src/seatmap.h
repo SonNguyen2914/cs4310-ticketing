@@ -15,7 +15,7 @@
 #ifndef SEATMAP_H
 #define SEATMAP_H
 
-#define MAX_SEATS 8192
+#define MAX_SEATS 32768
 #define MAX_CLIENT_ID ((1 << 28) - 1)
 #define MAX_GROUP 16
 

@@ -18,7 +18,7 @@
 
 static int round_trip(int fd, struct linebuf *lb, const char *req)
 {
-    char line[LINE_MAX_LEN + 2], reply[8192 + 32]; /* a MAP reply has one byte per seat */
+    char line[LINE_MAX_LEN + 2], reply[32768 + 32]; /* a MAP reply has one byte per seat (MAX_SEATS) */
     snprintf(line, sizeof line, "%s\n", req);
     if (write_all(fd, line, strlen(line)) < 0 || read_line(lb, reply, sizeof reply) < 0) {
         fprintf(stderr, "connection closed\n");
