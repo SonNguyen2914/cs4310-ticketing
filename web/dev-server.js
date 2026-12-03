@@ -16,7 +16,7 @@ fs.copyFileSync(path.join(__dirname, 'bin', 'natural', 'server-cas'), bin);
 fs.chmodSync(bin, 0o755);
 const gw = createGateway({ bin });
 
-const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (await gw.handle(req, res)) return;

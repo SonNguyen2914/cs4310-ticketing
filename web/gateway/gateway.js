@@ -297,7 +297,8 @@ function createGateway(opts = {}) {
   function readBody(req) {
     return new Promise((resolve, reject) => {
       let b = '';
-      req.on('data', (d) => { b += d; if (b.length > 2048) { reject(new Error('too large')); req.destroy(); } });
+      let over = false;
+      req.on('data', (d) => { if (over) return; b += d; if (b.length > 2048) { over = true; b = ''; reject(new Error('too large')); } });   // keep draining so the reply gets through
       req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch { reject(new Error('bad json')); } });
       req.on('error', reject);
     });
@@ -365,6 +366,7 @@ function createGateway(opts = {}) {
         return true;
       }
 
+      if (!['me', 'hold', 'best', 'release', 'checkout'].includes(route)) { send(res, 404, { ok: false }); return true; }
       const auth = String(req.headers.authorization || '');
       const s = auth.startsWith('Bearer ') ? sessions.get(auth.slice(7)) : null;
       if (!s) { send(res, 200, { ok: false, reason: 'session' }); return true; }   // unknown or forgotten visitor: the page asks for a new session
@@ -388,7 +390,8 @@ function createGateway(opts = {}) {
           return true;
         }
         const tiers = Array.isArray(body.tiers) && body.tiers.every((t) => Number.isInteger(t) && t >= 0 && t < venue.tiers.length) && body.tiers.length ? body.tiers : null;
-        const section = typeof body.section === 'string' && venue.sections.some((x) => x.id === body.section) ? body.section : null;
+        const section = body.section === undefined || body.section === null ? null : body.section;
+        if (section !== null && !venue.sections.some((x) => x.id === section)) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
         const tried = new Set();
         for (let attempt = 0; attempt < 6; attempt++) { // someone may take the block first: try the next best
           const seats = pickBlock(n, tiers, section, 1, tried);
@@ -423,7 +426,7 @@ function createGateway(opts = {}) {
       }
       send(res, 404, { ok: false });
     } catch (e) {
-      if (!res.headersSent) send(res, /json|large/.test(e.message) ? 400 : 503, { ok: false, reason: 'unavailable' });
+      if (!res.headersSent) send(res, /large/.test(e.message) ? 413 : /json/.test(e.message) ? 400 : 503, { ok: false, reason: /large|json/.test(e.message) ? 'bad_request' : 'unavailable' });
     }
     return true;
   }

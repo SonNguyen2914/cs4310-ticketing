@@ -55,7 +55,7 @@ function fail(j) {
   toast({
     slow_down: 'Slow down a little, then try again.',
     starting: 'A new show is going on sale. One moment.',
-    limit: `${j.max || maxSeats} seats max per order.`,
+    limit: `${j.max || maxSeats} tickets max per order.`,
   }[j.reason] || 'Could not reach the box office. Try again.');
 }
 function applyMine(j) {
@@ -126,7 +126,7 @@ async function onSeat(id, how) {
   if (!online || phase !== 'onsale') { banner(); toast(online ? 'Sales are paused for a moment.' : 'The box office is offline right now.'); return; }
   if (map.state[id] !== 0) { if (how !== 'mouse') toast('That seat is taken.'); say(`${longSeat(info)}, taken`); return; }
   if (pending.has(id)) return;
-  if (mine.size + pending.size >= maxSeats) { toast(`${maxSeats} seats max per order.`); return; }
+  if (mine.size + pending.size >= maxSeats) { toast(`${maxSeats} tickets max per order.`); return; }
   pending.add(id); map.pending = pending; map.draw();
   const j = await live('hold', { seats: [id] });
   pending.delete(id);

@@ -5,6 +5,11 @@
 // the sale it is one clickable area; the rush draws its tickets as dots.
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const probe = document.createElement('canvas').getContext('2d');
+const rgb = (color) => { probe.fillStyle = '#000'; probe.fillStyle = color; const h = probe.fillStyle; return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+// Black or white, whichever reads better on `fill` painted at `alpha` over `under`. One of the two is always at least 4.5 to 1.
+const labelOn = (fill, alpha, under) => { const a = rgb(fill), b = rgb(under), l = lum(a.map((v, i) => v * alpha + b[i] * (1 - alpha))); return (1.05) / (l + 0.05) >= (l + 0.05) / 0.05 ? '#ffffff' : '#0c0d10'; };
 
 export class SeatMap {
   constructor(canvas, venue, opts = {}) {
@@ -151,7 +156,9 @@ export class SeatMap {
         g.globalAlpha = rush ? 0.05 : 0.08; g.fillStyle = rush ? c.muted : c.tiers[s.tier]; g.fill(); g.globalAlpha = 1;
       } else {
         const live = on(s) && this.avail[si] > 0;
-        g.globalAlpha = live ? 0.45 + 0.55 * Math.min(1, (this.avail[si] / this.total[si]) * 2) : 0.14;
+        const alpha = live ? 0.45 + 0.55 * Math.min(1, (this.avail[si] / this.total[si]) * 2) : 0.14;
+        s._label = live ? labelOn(c.tiers[s.tier], alpha, c.shell) : c.muted;
+        g.globalAlpha = alpha;
         g.fillStyle = live ? c.tiers[s.tier] : c.muted; g.fill(); g.globalAlpha = 1;
         if (si === this.hoverSec) { g.lineWidth = 2; g.strokeStyle = c.ink; g.stroke(); }
       }
@@ -165,7 +172,7 @@ export class SeatMap {
       const solid = !rush && (!detail || s.ga);
       if (!solid && rp >= 6) return;
       g.font = `700 ${Math.max(8, Math.min((s.ga ? 17 : 15) * k, 22))}px ${c.font}`;
-      if (solid) g.fillStyle = on(s) && this.avail[si] ? '#fff' : c.muted; else { g.globalAlpha = 0.55; g.fillStyle = c.ink; }
+      if (solid) g.fillStyle = s._label || c.muted; else { g.globalAlpha = 0.7; g.fillStyle = c.ink; }
       let label = s.ga ? 'GA FLOOR' : s.id;
       if (s.ga && !rush) { let mineHere = 0; for (const id of this.mine) if (this.secOf[id] === si) mineHere++; if (mineHere) label += ` · ${mineHere} yours`; }
       g.fillText(label, X(s.lx), Y(s.ly)); g.globalAlpha = 1;
