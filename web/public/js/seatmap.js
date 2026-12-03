@@ -156,7 +156,7 @@ export class SeatMap {
         g.globalAlpha = rush ? 0.05 : 0.08; g.fillStyle = rush ? c.muted : c.tiers[s.tier]; g.fill(); g.globalAlpha = 1;
       } else {
         const live = on(s) && this.avail[si] > 0;
-        const alpha = live ? 0.45 + 0.55 * Math.min(1, (this.avail[si] / this.total[si]) * 2) : 0.14;
+        const alpha = live ? 1 : 0.14;   // one strength per price; how many are left is in the hover tip and the list
         s._label = live ? labelOn(c.tiers[s.tier], alpha, c.shell) : c.muted;
         g.globalAlpha = alpha;
         g.fillStyle = live ? c.tiers[s.tier] : c.muted; g.fill(); g.globalAlpha = 1;
