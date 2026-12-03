@@ -273,7 +273,8 @@ export class SeatMap {
     let drag = null, pinch = null;
     const pos = (e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     c.addEventListener('pointerdown', (e) => {
-      c.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, pos(e));
+      try { c.setPointerCapture(e.pointerId); } catch { /* no capture for this pointer: gestures still work while it stays over the map */ }
+      ptrs.set(e.pointerId, pos(e));
       if (ptrs.size === 1) { const [x, y] = pos(e); drag = { x, y, vx: this.view.x, vy: this.view.y, moved: false }; }
       else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: this.view.k }; drag = null; }
     });
