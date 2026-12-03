@@ -1,0 +1,422 @@
+// Live inventory gateway: one long-running C ticket server (the CAS build),
+// shared by every visitor. The gateway is the only thing that talks to it.
+//
+//   browser --HTTP/SSE--> gateway --line protocol over TCP--> server-cas
+//
+// Every seat state a visitor sees comes from the C server: holds are RESERVE
+// (one seat) or GROUP (several, all or nothing), buying is CONFIRM, letting go
+// is CANCEL, the map is MAP, and holds run out when the server's own hold
+// timer frees them. The gateway only keeps who-holds-what bookkeeping, limits,
+// and the bot buyers that keep the sale moving (they use the same commands).
+// Visitors can never send a raw command, and RESET is internal.
+//
+// Endpoints (all under /live/):
+//   POST session            -> {token}          anonymous visitor, no personal data
+//   GET  state              -> {round, map, counts}
+//   GET  stream             -> SSE: snap, diff, round
+//   GET  me                 -> {held, expired}                  (Bearer token)
+//   POST hold {seats}       -> {ok, held} | {ok:false, reason}
+//   POST best {n, tiers?, section?}
+//   POST release {seats}
+//   POST checkout           -> {tickets, lost}
+'use strict';
+const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const net = require('node:net');
+const path = require('node:path');
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const rnd = (n) => Math.floor(Math.random() * n);
+
+/* ---- one TCP connection to the C server; requests are pipelined, replies come back in order ---- */
+class Conn {
+  constructor(port) {
+    this.q = [];
+    this.buf = '';
+    this.dead = false;
+    this.s = net.connect(port, '127.0.0.1');
+    this.s.setNoDelay(true);
+    this.s.on('data', (d) => {
+      this.buf += d;
+      let k;
+      while ((k = this.buf.indexOf('\n')) >= 0) {
+        const line = this.buf.slice(0, k);
+        this.buf = this.buf.slice(k + 1);
+        const w = this.q.shift();
+        if (w) w.resolve(line);
+      }
+    });
+    const fail = () => { this.dead = true; for (const w of this.q.splice(0)) w.reject(new Error('server connection lost')); };
+    this.s.on('error', fail);
+    this.s.on('close', fail);
+  }
+  send(line) {
+    if (this.dead) return Promise.reject(new Error('server connection lost'));
+    return new Promise((resolve, reject) => { this.q.push({ resolve, reject }); this.s.write(line + '\n'); });
+  }
+  close() { this.s.destroy(); }
+}
+
+function createGateway(opts = {}) {
+  const env = process.env;
+  const BIN = opts.bin || env.TICKET_SERVER_BIN;
+  const PORT = Number(opts.serverPort || env.TICKET_SERVER_PORT || 5555);
+  const HOLD_MS = Number(opts.holdMs || env.HOLD_MS || 300000);
+  const ROUND_MAX_MS = Number(env.ROUND_MAX_MS || 12 * 3600e3);   // a sale that never sells out still restarts
+  const SOLDOUT_WAIT_MS = Number(env.SOLDOUT_WAIT_MS || 45000);
+  const MAX_SEATS = 8;                   // per visitor, held at once
+  const MAX_HELD_PER_IP = 400;           // a whole class behind one campus address still fits
+  const ORIGINS = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const TRUST_PROXY = env.TRUST_PROXY === '1';
+  const SECRET = crypto.randomBytes(32);
+  const venue = JSON.parse(fs.readFileSync(opts.venue || env.VENUE_JSON || path.join(__dirname, '..', 'public', 'venue.json'), 'utf8'));
+  const N = venue.xy.length / 2;
+
+  // rows of adjacent seats, for "best available" and the bots
+  const rows = [];
+  const tierOf = new Uint8Array(N);
+  for (const sec of venue.sections) for (const r of sec.rows) {
+    let d = 0;
+    for (let i = 0; i < r.count; i++) {
+      const id = r.first + i;
+      tierOf[id] = sec.tier;
+      d += Math.hypot(venue.xy[id * 2] / 10 - 500, venue.xy[id * 2 + 1] / 10 - (venue.stage.y + venue.stage.h));
+    }
+    rows.push({ first: r.first, count: r.count, tier: sec.tier, section: sec.id, dist: d / r.count });
+  }
+  const seatDist = (id) => Math.hypot(venue.xy[id * 2] / 10 - 500, venue.xy[id * 2 + 1] / 10 - (venue.stage.y + venue.stage.h));
+
+  let proc = null, pool = [], mapConn = null, botConn = null, rr = 0;
+  let ready = false, closed = false;
+  let round = 0, roundStart = 0, phase = 'starting';   // starting | onsale | soldout
+  let resetAt = 0;
+  let cur = 'F'.repeat(N);
+  let counts = { free: N, held: 0, sold: 0, doubleGrants: 0, doubleSales: 0 };
+  let inflight = 0, lastActivity = 0, nextBot = 0;
+  const sessions = new Map();     // token -> session
+  const holds = new Map();        // seat -> {sess, at, expiresAt}
+  const streams = new Set();
+  const ipBuckets = new Map();
+  let nextCid = 1000;             // 1..999 are the bot buyers
+
+  const counted = (pick) => async (line) => { // RESET waits until none of these is in flight
+    if (phase === 'starting') throw new Error('resetting');
+    inflight++;
+    try { return await pick().send(line); } finally { inflight--; }
+  };
+  const cmd = counted(() => pool[rr++ % pool.length]);   // visitors: next pooled connection
+  const botCmd = counted(() => botConn);                 // bot buyers during the sale
+
+  /* ---- C server lifecycle ---- */
+  async function startServer() {
+    ready = false; phase = 'starting';
+    proc = spawn(BIN, ['-p', String(PORT), '-n', String(N), '-T', String(HOLD_MS)], { stdio: ['ignore', 'inherit', 'inherit'] });
+    proc.on('exit', (code) => {
+      if (closed) return;
+      console.error(`ticket server exited (${code}); restarting`);
+      for (const c of [...pool, mapConn, botConn]) if (c) c.close();
+      pool = []; ready = false;
+      setTimeout(() => startServer().catch((e) => console.error(e)), 1000);
+    });
+    for (let i = 0; i < 100; i++) {
+      await sleep(50);
+      const ok = await new Promise((res) => { const s = net.connect(PORT, '127.0.0.1', () => { s.end('QUIT\n'); res(true); }); s.on('error', () => res(false)); });
+      if (ok) break;
+      if (i === 99) throw new Error('ticket server did not start');
+    }
+    pool = [new Conn(PORT), new Conn(PORT), new Conn(PORT), new Conn(PORT)];
+    mapConn = new Conn(PORT); botConn = new Conn(PORT);
+    await newRound(false);
+    ready = true;
+  }
+
+  /* ---- rounds: a fresh sale, with part of the house already sold ---- */
+  async function newRound(reset) {
+    phase = 'starting';
+    while (inflight > 0) await sleep(10);        // RESET only when nothing is in flight
+    if (reset) await botConn.send('RESET');
+    holds.clear();
+    for (const s of sessions.values()) { if (s.held.size) s.expired.push(...s.held.keys()); s.held.clear(); }
+    round++; roundStart = Date.now();
+    // Bot buyers take part of the house before doors: runs of neighbours, more in the better tiers.
+    const want = [0.78, 0.7, 0.62, 0.52, 0.45, 0.36];
+    const jobs = [];
+    let bot = 1;
+    for (const r of rows) {
+      let i = 0;
+      while (i < r.count) {
+        const run = 1 + rnd(6);
+        if (Math.random() < want[r.tier]) {
+          const ids = [];
+          for (let k = i; k < Math.min(r.count, i + run); k++) ids.push(r.first + k);
+          jobs.push(buyAs((l) => botConn.send(l), 1 + (bot++ % 999), ids));
+        }
+        i += run + (Math.random() < 0.3 ? 1 : 0);
+      }
+    }
+    await Promise.all(jobs);
+    cur = (await mapConn.send('MAP')).slice(7);
+    await refreshCounts();
+    phase = 'onsale'; resetAt = 0;
+    nextBot = Date.now() + 4000;
+    broadcast('snap', snapshot());
+  }
+  async function buyAs(send, cid, ids) { // RESERVE or GROUP, then CONFIRM each: the same commands a visitor's purchase uses
+    const r = ids.length === 1 ? await send(`RESERVE ${ids[0]} ${cid}`) : await send(`GROUP ${cid} ${ids.join(' ')}`);
+    if (!r.startsWith('OK')) return false;
+    await Promise.all(ids.map((id) => send(`CONFIRM ${id} ${cid}`)));
+    return true;
+  }
+  async function refreshCounts() {
+    const s = await mapConn.send('STATUS');
+    const g = (k) => Number((s.match(new RegExp(k + '=(\\d+)')) || [])[1] || 0);
+    counts = { free: g('free'), held: g('held'), sold: g('sold'), doubleGrants: g('double_grants'), doubleSales: g('double_sales') };
+  }
+  const snapshot = () => ({ round, phase, map: cur, counts, resetAt, now: Date.now(), holdMs: HOLD_MS });
+
+  /* ---- the poller: MAP is the single source of truth for what everyone sees ---- */
+  let ticking = false, tickN = 0;
+  async function tick() {
+    if (ticking || !ready || phase === 'starting') return;
+    ticking = true;
+    try {
+      const sentAt = Date.now();
+      const m = (await mapConn.send('MAP')).slice(7);
+      if (m.length === N && m !== cur) {
+        const d = [];
+        for (let i = 0; i < N; i++) {
+          if (m[i] === cur[i]) continue;
+          d.push(i + m[i]);
+          const h = holds.get(i);
+          if (h && m[i] === 'F' && h.at < sentAt) {   // the server's hold timer freed it
+            holds.delete(i); h.sess.held.delete(i); h.sess.expired.push(i);
+          }
+        }
+        cur = m;
+        broadcast('diff', { round, d: d.join(',') });
+      }
+      if (++tickN % 5 === 0) await refreshCounts();
+      const now = Date.now();
+      if (phase === 'onsale' && (counts.free < N * 0.03 || now - roundStart > ROUND_MAX_MS && holds.size === 0)) {
+        phase = 'soldout'; resetAt = now + SOLDOUT_WAIT_MS;
+        broadcast('round', snapshotLite());
+      } else if (phase === 'soldout' && now >= resetAt) {
+        await newRound(true);
+      } else if (phase === 'onsale' && now >= nextBot) {
+        nextBot = now + 5000 + rnd(9000);
+        if (now - lastActivity < 15 * 60e3) botBuy().catch(() => {});
+      }
+    } catch (e) { /* the exit handler restarts the server */ } finally { ticking = false; }
+  }
+  const snapshotLite = () => ({ round, phase, counts, resetAt, now: Date.now() });
+  async function botBuy() {
+    const n = 1 + rnd(4);
+    const pick = pickBlock(n, null, null, 40);
+    if (pick) await buyAs(botCmd, 1 + rnd(999), pick);
+  }
+  // Best block of n neighbours that MAP says are free. `spread` > 1 picks at random among the best few.
+  function pickBlock(n, tiers, section, spread = 1, skip = null) {
+    const cands = [];
+    for (const r of rows) {
+      if (tiers && !tiers.includes(r.tier)) continue;
+      if (section && r.section !== section) continue;
+      for (let i = 0; i + n <= r.count; i++) {
+        let ok = true, d = 0;
+        for (let k = 0; k < n; k++) {
+          const id = r.first + i + k;
+          if (cur[id] !== 'F' || (skip && skip.has(id))) { ok = false; i += k; break; }
+          d += seatDist(id);
+        }
+        if (ok) cands.push({ first: r.first + i, score: d / n });
+      }
+    }
+    if (!cands.length) return null;
+    cands.sort((a, b) => a.score - b.score);
+    const c = cands[rnd(Math.min(spread, cands.length))];
+    return Array.from({ length: n }, (_, k) => c.first + k);
+  }
+
+  /* ---- SSE ---- */
+  function broadcast(event, data) {
+    const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    for (const res of streams) res.write(msg);
+  }
+
+  /* ---- limits ---- */
+  function ipOf(req) {
+    if (TRUST_PROXY) {
+      const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+      if (xff.length) return xff[xff.length - 1];   // the entry our own proxy added
+    }
+    return req.socket.remoteAddress || '?';
+  }
+  function allow(map, key, perMin, burst) { // token bucket
+    const now = Date.now();
+    let b = map.get(key);
+    if (!b) { b = { t: burst, at: now }; map.set(key, b); }
+    b.t = Math.min(burst, b.t + ((now - b.at) / 60000) * perMin); b.at = now;
+    if (b.t < 1) return false;
+    b.t -= 1; return true;
+  }
+  const sessBuckets = new Map();
+  const heldByIp = (ip) => { let n = 0; for (const h of holds.values()) if (h.sess.ip === ip) n++; return n; };
+
+  /* ---- HTTP ---- */
+  function send(res, status, body) {
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify(body));
+  }
+  function readBody(req) {
+    return new Promise((resolve, reject) => {
+      let b = '';
+      req.on('data', (d) => { b += d; if (b.length > 2048) { reject(new Error('too large')); req.destroy(); } });
+      req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch { reject(new Error('bad json')); } });
+      req.on('error', reject);
+    });
+  }
+  const seatList = (v) => {
+    if (!Array.isArray(v) || v.length < 1 || v.length > MAX_SEATS) return null;
+    const out = [...new Set(v)];
+    if (out.length !== v.length || !out.every((s) => Number.isInteger(s) && s >= 0 && s < N)) return null;
+    return out;
+  };
+  const mine = (s) => ({
+    held: [...s.held].map(([seat, expiresAt]) => ({ seat, expiresAt })),
+    expired: s.expired.splice(0), round, now: Date.now(),
+  });
+  const code = (seat, cid) => {
+    const h = crypto.createHmac('sha256', SECRET).update(`${round}:${seat}:${cid}`).digest();
+    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    for (let i = 0; i < 10; i++) out += A[h[i] % 32] + (i === 4 ? '-' : '');
+    return out;
+  };
+
+  async function holdSeats(s, seats) { // RESERVE one seat, GROUP several (all or nothing)
+    const r = seats.length === 1 ? await cmd(`RESERVE ${seats[0]} ${s.cid}`) : await cmd(`GROUP ${s.cid} ${seats.join(' ')}`);
+    if (!r.startsWith('OK')) return false;
+    const at = Date.now();
+    for (const seat of seats) { s.held.set(seat, at + HOLD_MS); holds.set(seat, { sess: s, at, expiresAt: at + HOLD_MS }); }
+    return true;
+  }
+
+  async function handle(req, res) {
+    const u = new URL(req.url, 'http://x');
+    if (!u.pathname.startsWith('/live/')) return false;
+    const route = u.pathname.slice(6);
+    const origin = req.headers.origin;
+    if (origin && ORIGINS.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    }
+    if (req.method === 'OPTIONS') { res.statusCode = 204; res.end(); return true; }
+    const ip = ipOf(req);
+    try {
+      if (route === 'health') { send(res, ready ? 200 : 503, { ok: ready }); return true; }
+      if (!allow(ipBuckets, ip, 600, 300)) { send(res, 429, { ok: false, reason: 'slow_down' }); return true; }
+      if (route === 'stream' && req.method === 'GET') {
+        if (streams.size >= 3000) { send(res, 503, { ok: false, reason: 'busy' }); return true; }
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+        res.write(`retry: 2000\nevent: snap\ndata: ${JSON.stringify(snapshot())}\n\n`);
+        streams.add(res); lastActivity = Date.now();
+        req.on('close', () => streams.delete(res));
+        return true;
+      }
+      if (route === 'state' && req.method === 'GET') { lastActivity = Date.now(); send(res, 200, snapshot()); return true; }
+      if (!ready || phase === 'starting') { send(res, 503, { ok: false, reason: 'starting' }); return true; }
+
+      if (route === 'session' && req.method === 'POST') {
+        if (!allow(ipBuckets, 'new:' + ip, 4, 240)) { send(res, 429, { ok: false, reason: 'slow_down' }); return true; }
+        if (sessions.size > 50000) gc(true);
+        const token = crypto.randomBytes(18).toString('base64url');
+        if (nextCid >= (1 << 28) - 1) nextCid = 1000;
+        sessions.set(token, { cid: nextCid++, ip, held: new Map(), expired: [], last: Date.now() });
+        send(res, 200, { ok: true, token, holdMs: HOLD_MS, maxSeats: MAX_SEATS, round });
+        return true;
+      }
+
+      const auth = String(req.headers.authorization || '');
+      const s = auth.startsWith('Bearer ') ? sessions.get(auth.slice(7)) : null;
+      if (!s) { send(res, 200, { ok: false, reason: 'session' }); return true; }   // unknown or forgotten visitor: the page asks for a new session
+      s.last = lastActivity = Date.now();
+
+      if (route === 'me' && req.method === 'GET') { send(res, 200, { ok: true, ...mine(s) }); return true; }
+      if (req.method !== 'POST') { send(res, 405, { ok: false }); return true; }
+      if (!allow(sessBuckets, s.cid, 60, 40)) { send(res, 429, { ok: false, reason: 'slow_down' }); return true; }
+      const body = await readBody(req);
+
+      if (route === 'hold' || route === 'best') {
+        const n = route === 'hold' ? (Array.isArray(body.seats) ? body.seats.length : 0) : body.n;
+        if (!Number.isInteger(n) || n < 1 || n > MAX_SEATS) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
+        if (s.held.size + n > MAX_SEATS) { send(res, 200, { ok: false, reason: 'limit', max: MAX_SEATS, ...mine(s) }); return true; }
+        if (heldByIp(ip) + n > MAX_HELD_PER_IP) { send(res, 429, { ok: false, reason: 'slow_down' }); return true; }
+        if (route === 'hold') {
+          const seats = seatList(body.seats);
+          if (!seats || seats.some((x) => s.held.has(x))) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
+          const ok = await holdSeats(s, seats);
+          send(res, 200, { ok, reason: ok ? undefined : 'taken', seats, ...mine(s) });
+          return true;
+        }
+        const tiers = Array.isArray(body.tiers) && body.tiers.every((t) => Number.isInteger(t) && t >= 0 && t < venue.tiers.length) && body.tiers.length ? body.tiers : null;
+        const section = typeof body.section === 'string' && venue.sections.some((x) => x.id === body.section) ? body.section : null;
+        const tried = new Set();
+        for (let attempt = 0; attempt < 6; attempt++) { // someone may take the block first: try the next best
+          const seats = pickBlock(n, tiers, section, 1, tried);
+          if (!seats) break;
+          if (await holdSeats(s, seats)) { send(res, 200, { ok: true, seats, ...mine(s) }); return true; }
+          seats.forEach((x) => tried.add(x));
+        }
+        send(res, 200, { ok: false, reason: 'none', ...mine(s) });
+        return true;
+      }
+      if (route === 'release') {
+        const seats = seatList(body.seats);
+        if (!seats) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
+        for (const seat of seats) {
+          if (!s.held.has(seat)) continue;
+          holds.delete(seat); s.held.delete(seat);
+          await cmd(`CANCEL ${seat} ${s.cid}`);
+        }
+        send(res, 200, { ok: true, ...mine(s) });
+        return true;
+      }
+      if (route === 'checkout') {
+        const tickets = [], lost = [];
+        for (const seat of [...s.held.keys()]) {
+          const r = await cmd(`CONFIRM ${seat} ${s.cid}`);
+          holds.delete(seat); s.held.delete(seat);
+          if (r.startsWith('OK SOLD')) tickets.push({ seat, code: code(seat, s.cid), round });
+          else lost.push(seat);                    // the hold timer got there first
+        }
+        send(res, 200, { ok: true, tickets, lost, ...mine(s) });
+        return true;
+      }
+      send(res, 404, { ok: false });
+    } catch (e) {
+      if (!res.headersSent) send(res, /json|large/.test(e.message) ? 400 : 503, { ok: false, reason: 'unavailable' });
+    }
+    return true;
+  }
+
+  function gc(hard) { // forget idle visitors with nothing held
+    const cut = Date.now() - (hard ? 10 * 60e3 : 3 * 3600e3);
+    for (const [t, s] of sessions) if (s.held.size === 0 && s.last < cut) { sessions.delete(t); sessBuckets.delete(s.cid); }
+    if (ipBuckets.size > 20000) ipBuckets.clear();
+  }
+
+  const timers = [setInterval(tick, 400), setInterval(() => gc(false), 10 * 60e3),
+    setInterval(() => { for (const res of streams) res.write(': hb\n\n'); }, 15000)];
+  const started = startServer();
+  started.catch((e) => console.error('gateway:', e.message));
+  return {
+    handle, started,
+    close() { closed = true; timers.forEach(clearInterval); for (const r of streams) r.end(); if (proc) proc.kill('SIGKILL'); },
+  };
+}
+
+module.exports = { createGateway };
