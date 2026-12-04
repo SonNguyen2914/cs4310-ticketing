@@ -101,6 +101,7 @@ function createGateway(opts = {}) {
   let cur = 'F'.repeat(N);
   let counts = { free: N, held: 0, sold: 0, doubleGrants: 0, doubleSales: 0 };
   let inflight = 0, lastActivity = 0, nextBot = 0;
+  let secRate = {};               // section -> share sold before doors this show (1 = sold out)
   const sessions = new Map();     // token -> session
   const holds = new Map();        // seat -> {sess, at, expiresAt}
   const streams = new Set();
@@ -149,7 +150,7 @@ function createGateway(opts = {}) {
     // Bot buyers take part of the house before doors. Each section gets its own story for this
     // show: sold out, nearly gone, selling steadily, or wide open. Better tiers sell out more often.
     const pSold = [0.36, 0.32, 0, 0.18, 0.12, 0.08], pOpen = [0.05, 0.08, 0, 0.2, 0.28, 0.4];
-    const rate = {};
+    const rate = secRate = {};
     for (const r of rows) {
       if (r.section in rate) continue;
       const x = Math.random();
@@ -227,16 +228,33 @@ function createGateway(opts = {}) {
       } else if (phase === 'soldout' && now >= resetAt) {
         await newRound(true);
       } else if (phase === 'onsale' && now >= nextBot) {
-        nextBot = now + 3000 + rnd(5000);
-        if (now - lastActivity < 15 * 60e3) botBuy().catch(() => {});
+        // demand: a rush in the first 90 seconds after doors, then a steady stream
+        nextBot = now + (now - roundStart < 90e3 ? 400 + rnd(900) : 1200 + rnd(2600));
+        if (streams.size || now - lastActivity < 15 * 60e3) botShop().catch(() => {});
       }
     } catch (e) { /* the exit handler restarts the server */ } finally { ticking = false; }
   }
   const snapshotLite = () => ({ round, phase, counts, resetAt, now: Date.now() });
-  async function botBuy() {
-    const n = 1 + rnd(4);
-    const pick = ga && Math.random() < 0.15 ? pickBlock(n, null, ga.section) : pickBlock(n, null, null, 40);
-    if (pick) await buyAs(botCmd, 1 + rnd(999), pick);
+  // One bot shopper: hold seats, think at checkout, then buy, or change their mind and let go.
+  // Same commands a visitor uses, so everyone watching sees the seats go on hold, sell or come back.
+  async function botShop() {
+    const n = [1, 2, 2, 2, 3, 4, 4, 6][rnd(8)], r = round;
+    let pick = null;
+    if (ga && Math.random() < 0.12) pick = pickBlock(n, null, ga.section);
+    else {
+      const open = Object.keys(secRate).filter((k) => secRate[k] < 1);   // busier sections draw more shoppers
+      let x = Math.random() * open.reduce((t, k) => t + secRate[k], 0), sec = null;
+      for (const k of open) { x -= secRate[k]; if (x <= 0) { sec = k; break; } }
+      pick = (sec && pickBlock(n, null, sec, 6)) || pickBlock(n, null, null, 40);
+    }
+    if (!pick) return;
+    const cid = 1 + rnd(999);
+    const got = pick.length === 1 ? await botCmd(`RESERVE ${pick[0]} ${cid}`) : await botCmd(`GROUP ${cid} ${pick.join(' ')}`);
+    if (!got.startsWith('OK')) return;
+    await sleep(2500 + rnd(14000));
+    if (round !== r || phase === 'starting') return;
+    const verb = Math.random() < 0.82 ? 'CONFIRM' : 'CANCEL';
+    await Promise.all(pick.map((id) => botCmd(`${verb} ${id} ${cid}`)));
   }
   // Best block of n neighbours that MAP says are free. `spread` > 1 picks at random among the best few.
   function pickBlock(n, tiers, section, spread = 1, skip = null) {

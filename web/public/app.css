@@ -143,6 +143,14 @@ main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 40px; }
 .legend { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--muted);
   background: color-mix(in srgb, var(--raised) 88%, transparent); backdrop-filter: blur(8px); border: 1px solid var(--line); max-width: calc(100% - 24px); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.livebar { position: absolute; left: 12px; top: 12px; max-width: calc(100% - 84px); display: flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; pointer-events: none;
+  background: color-mix(in srgb, var(--raised) 88%, transparent); backdrop-filter: blur(8px); border: 1px solid var(--line); }
+.livebar i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); animation: livedot 1.6s ease-in-out infinite; }
+.livebar b { color: var(--ink); font-weight: 800; }
+.livebar span { font-variant-numeric: tabular-nums; }
+.livebar #live-note { overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.livebar #live-note:not(:empty)::before { content: "· "; color: var(--muted); }
+@keyframes livedot { 50% { opacity: .25; } }
 .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
 .dot.avail { background: var(--t2); } .dot.off { width: 6px; height: 6px; margin: 0 2.5px; background: var(--seat-off); }
 .dot.mine { background: var(--ink); position: relative; }

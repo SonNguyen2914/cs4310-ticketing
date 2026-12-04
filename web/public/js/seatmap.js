@@ -34,6 +34,8 @@ export class SeatMap {
     this.state = new Uint8Array(n);        // sale: 0 free, 1 held, 2 sold. rush: 0 unsold, 1 sold, 2 held twice, 3 sold twice
     this.shown = null;                     // rush: seats revealed so far (null = all)
     this.mine = new Set(); this.pending = new Set();
+    this.pulses = new Map(); this.secPulse = new Map();   // seat or section -> when it last changed hands
+    this.still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.tiersOn = null;                   // Set of tier indexes, or null for all
     this.avail = new Uint16Array(venue.sections.length);
     this.total = venue.sections.map((s) => s.rows.reduce((a, r) => a + r.count, 0));
@@ -129,6 +131,12 @@ export class SeatMap {
     let done = false; const run = () => { if (!done) { done = true; fn(); } };
     requestAnimationFrame(run); setTimeout(run, 60);
   }
+  pulse(ids) { // other buyers just took or released these seats
+    if (this.still || !ids.length) return;
+    const t = performance.now();
+    for (const id of ids) { this.pulses.set(id, t); this.secPulse.set(this.secOf[id], t); }
+    this.draw();
+  }
   draw() { if (this.queued) return; this.queued = true; this.frame(() => { this.queued = false; this.paint(); }); }
 
   /* ---------- painting ---------- */
@@ -165,6 +173,7 @@ export class SeatMap {
     });
 
     if (detail) this.paintSeats(X, Y, rp, rush);
+    if (!rush && (this.pulses.size || this.secPulse.size)) this.paintPulses(X, Y, rp, detail, path);
 
     // section labels (overview), row numbers and seat numbers (close up)
     g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -187,6 +196,32 @@ export class SeatMap {
         if (lx > -20 && lx < W + 20 && ly > -20 && ly < H + 20) g.fillText(r.label, lx, ly);
       }
     }
+  }
+
+  paintPulses(X, Y, rp, detail, path) { // a ring around a seat that just changed hands; a soft flash on its section from far out
+    const g = this.g, now = performance.now(), W = this.W, H = this.H;
+    let alive = false;
+    for (const [si, t] of this.secPulse) {
+      const p = (now - t) / 800;
+      if (p >= 1) { this.secPulse.delete(si); continue; }
+      alive = true;
+      const s = this.v.sections[si];
+      if (detail && !s.ga) continue;
+      path(s.poly); g.globalAlpha = (1 - p) * 0.4; g.fillStyle = '#fff'; g.fill();
+    }
+    g.strokeStyle = this.col.ink;
+    for (const [id, t] of this.pulses) {
+      const p = (now - t) / 1100;
+      if (p >= 1) { this.pulses.delete(id); continue; }
+      alive = true;
+      if (!detail || this.gaSeat[id]) continue;
+      const sx = X(this.x[id]), sy = Y(this.y[id]);
+      if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
+      g.globalAlpha = (1 - p) * 0.85; g.lineWidth = Math.max(1, rp * 0.3);
+      g.beginPath(); g.arc(sx, sy, rp * (1 + p * 1.9), 0, 6.2832); g.stroke();
+    }
+    g.globalAlpha = 1;
+    if (alive) this.draw();
   }
 
   paintSeats(X, Y, rp, rush) {

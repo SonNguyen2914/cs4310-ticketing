@@ -77,6 +77,7 @@ function banner() {
   else if (phase === 'soldout') msg = `Sold out. A new show goes on sale in 0:${String(Math.min(59, left)).padStart(2, '0')}.`;
   else if (phase === 'starting') msg = 'A new show is going on sale…';
   b.hidden = !msg; b.textContent = msg; b.classList.toggle('warn', !online);
+  if (map) liveBar();
 }
 function onSnap(d) {
   const newRound = round && d.round !== round;
@@ -89,13 +90,34 @@ function onSnap(d) {
 function onDiff(d) {
   if (d.round !== round || !d.d) return;
   let lost = false;
+  const held = [], sold = [], freed = [];          // what other buyers just did
   for (const part of d.d.split(',')) {
-    const id = parseInt(part, 10), ch = part[part.length - 1];
+    const id = parseInt(part, 10), ch = part[part.length - 1], was = map.state[id];
     map.setState(id, ch);
-    if (ch === 'F' && mine.has(id)) lost = true;
+    if (mine.has(id)) { if (ch === 'F') lost = true; continue; }
+    if (map.pending.has(id)) continue;
+    if (ch === 'F') freed.push(id); else if (ch === 'S') sold.push(id); else if (was === 0) held.push(id);
   }
-  map.recount(); map.draw(); listSoon();
+  map.recount(); map.pulse(held.concat(freed, sold.filter((id) => !map.gaSeat[id]))); map.draw(); listSoon();
+  liveNote(sold.length ? [sold, 'sold in'] : held.length ? [held, 'on hold in'] : freed.length ? [freed, 'back on sale in'] : null);
   if (lost) refreshMe();
+}
+/* the small "live" line on the map: tickets left, and the last thing another buyer did */
+let noteTimer = 0;
+function liveBar() {
+  const bar = $('#livebar');
+  bar.hidden = !online || phase !== 'onsale' || !map;
+  if (bar.hidden) return;
+  let left = 0; for (const n of map.avail) left += n;
+  $('#live-left').textContent = num(left) + ' left';
+}
+function liveNote(what) {
+  liveBar();
+  if (!what) return;
+  const [ids, verb] = what, si = map.secOf[ids[0]], sec = venue.sections[si];
+  const n = ids.filter((id) => map.secOf[id] === si).length;
+  $('#live-note').textContent = `${n} ${verb} ${sec.ga ? 'the floor' : sec.id}`;
+  clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('#live-note').textContent = ''; }, 5000);
 }
 function connect() {
   let errors = 0, poll = null;
