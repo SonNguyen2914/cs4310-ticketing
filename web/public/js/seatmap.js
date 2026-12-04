@@ -282,7 +282,7 @@ export class SeatMap {
     g.globalAlpha = 0.22; dim.forEach((list, t) => { g.fillStyle = c.tiers[t]; seats(list); }); g.globalAlpha = 1;
     if (rp >= 4.5) { // the wheelchair symbol inside each free accessible square
       const h = rp * 0.8;
-      g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = h * 0.17; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = h * 0.14; g.lineCap = 'round'; g.lineJoin = 'round';
       for (const i of accFree) {
         const sx = X(this.x[i]), sy = Y(this.y[i]);
         g.beginPath(); g.arc(sx - 0.15 * h, sy - 0.62 * h, 0.17 * h, 0, 6.2832); g.fill();
@@ -297,7 +297,7 @@ export class SeatMap {
     }
     if (rp >= 11) { // seat numbers
       g.fillStyle = '#fff'; g.font = `600 ${rp * 0.9}px ${c.font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      for (const list of byTier) for (const i of list) g.fillText(this.numOf[i], X(this.x[i]), Y(this.y[i]) + 0.5);
+      for (const list of byTier) for (const i of list) if (!this.acc[i]) g.fillText(this.numOf[i], X(this.x[i]), Y(this.y[i]) + 0.5);   // accessible squares carry the symbol instead
     }
     // pending: ring. mine: solid ink with a tick.
     g.lineWidth = Math.max(1.5, rp * 0.3); g.strokeStyle = c.ink; g.beginPath(); for (const i of pend) dot(i, rp); g.stroke();
