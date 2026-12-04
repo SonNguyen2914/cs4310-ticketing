@@ -236,9 +236,9 @@ function renderList() {
   const rows = venue.sections.map((s, si) => ({ s, si, left: map.avail[si] }))
     .filter((r) => !tiersOn || tiersOn.has(r.s.tier)).sort((a, b) => a.s.tier - b.s.tier || a.si - b.si);
   $('#listbox').innerHTML = rows.map(({ s, left }) => `<div class="sec-row${left < qty ? ' gone' : ''}">
-    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : esc(s.level)} · $${venue.tiers[s.tier].price}</small></div>
+    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : esc(s.level)} · $${venue.tiers[s.tier].price}${left ? `<span class="left-sm"> · ${num(left)} left</span>` : ''}</small></div>
     <span class="left">${left ? num(left) + ' left' : 'Sold out'}</span>
-    <button class="btn" data-sec="${esc(s.id)}" ${left < qty ? 'disabled' : ''} aria-label="Hold the best ${qty} in ${esc(s.name)}, $${venue.tiers[s.tier].price} each">Hold ${qty}</button></div>`).join('')
+    <button class="btn" data-sec="${esc(s.id)}" ${left < qty ? 'disabled' : ''} aria-label="Hold the best ${qty} in ${esc(s.name)}, $${venue.tiers[s.tier].price} each">${left ? 'Hold ' + qty : 'Sold out'}</button></div>`).join('')
     || '<div class="empty"><b>No sections at that price</b>Turn a price back on above.</div>';
 }
 function showMap() { $('#listbox').hidden = true; $('#mapbox').hidden = false; $('#view-map').setAttribute('aria-pressed', 'true'); $('#view-list').setAttribute('aria-pressed', 'false'); }
