@@ -146,27 +146,37 @@ function createGateway(opts = {}) {
     holds.clear();
     for (const s of sessions.values()) { if (s.held.size) s.expired.push(...s.held.keys()); s.held.clear(); }
     round++; roundStart = Date.now();
-    // Bot buyers take part of the house before doors: runs of neighbours, more in the better tiers.
-    const want = [0.8, 0.78, 0.72, 0.62, 0.5, 0.38];
+    // Bot buyers take part of the house before doors. Each section gets its own story for this
+    // show: sold out, nearly gone, selling steadily, or wide open. Better tiers sell out more often.
+    const pSold = [0.36, 0.32, 0, 0.18, 0.12, 0.08], pOpen = [0.05, 0.08, 0, 0.2, 0.28, 0.4];
+    const rate = {};
+    for (const r of rows) {
+      if (r.section in rate) continue;
+      const x = Math.random();
+      rate[r.section] = x < pSold[r.tier] ? 1                                   // sold out
+        : x < pSold[r.tier] + 0.22 ? 0.9 + Math.random() * 0.07                 // a handful left
+        : x > 1 - pOpen[r.tier] ? 0.2 + Math.random() * 0.25                    // wide open
+        : 0.55 + Math.random() * 0.25;                                          // selling steadily
+    }
     const jobs = [];
     let bot = 1;
+    const sell = (ids) => jobs.push(buyAs((l) => botConn.send(l), 1 + (bot++ % 999), ids));
     for (const r of rows) {
+      const want = rate[r.section];
       let i = 0;
       while (i < r.count) {
-        const run = 1 + rnd(6);
-        if (Math.random() < want[r.tier]) {
+        const run = want >= 1 ? 8 : 1 + rnd(6);
+        if (want >= 1 || Math.random() < want) {
           const ids = [];
           for (let k = i; k < Math.min(r.count, i + run); k++) ids.push(r.first + k);
-          jobs.push(buyAs((l) => botConn.send(l), 1 + (bot++ % 999), ids));
+          sell(ids);
         }
-        i += run + (Math.random() < 0.3 ? 1 : 0);
+        i += run + (want < 1 && Math.random() < 0.3 ? 1 : 0);
       }
     }
     if (ga) { // most of the floor is gone before doors
-      for (let i = 0; i < ga.count * want[ga.tier]; i += 8) {
-        const ids = Array.from({ length: Math.min(8, ga.count - i) }, (_, k) => ga.first + i + k);
-        jobs.push(buyAs((l) => botConn.send(l), 1 + (bot++ % 999), ids));
-      }
+      const gone = ga.count * (0.7 + Math.random() * 0.25);
+      for (let i = 0; i < gone; i += 8) sell(Array.from({ length: Math.min(8, ga.count - i) }, (_, k) => ga.first + i + k));
     }
     await Promise.all(jobs);
     cur = (await mapConn.send('MAP')).slice(7);
