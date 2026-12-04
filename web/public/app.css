@@ -125,6 +125,12 @@ main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 40px; }
 .chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
 .chip[aria-pressed="false"] { color: var(--muted); background: none; text-decoration: line-through; }
 .chip[aria-pressed="false"] i { background: none; box-shadow: inset 0 0 0 2px var(--c); }
+.chip.acc i { width: 16px; height: 16px; border-radius: 4px; background: currentColor; display: inline-grid; place-items: center; }
+.chip.acc i svg { color: var(--surface); }
+.chip.acc[aria-pressed="false"] { color: var(--ink); background: var(--surface); text-decoration: none; }
+.chip.acc[aria-pressed="false"] i { background: currentColor; box-shadow: none; }
+.chip.acc[aria-pressed="true"] { color: var(--bg); background: var(--ink); border-color: var(--ink); }
+.chip.acc[aria-pressed="true"] i svg { color: var(--ink); }
 .seg { display: inline-flex; border: 1px solid var(--line); background: var(--surface); border-radius: 11px; padding: 3px; margin-left: auto; }
 .seg button { border: 0; background: none; padding: 6px 13px; border-radius: 8px; font-weight: 700; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
@@ -155,7 +161,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 40px; }
 .dot.avail { background: var(--t2); } .dot.off { width: 6px; height: 6px; margin: 0 2.5px; background: var(--seat-off); }
 .dot.mine { background: var(--ink); position: relative; }
 .dot.mine::after { content: ""; position: absolute; left: 3px; top: 2.5px; width: 3px; height: 5px; border: solid var(--surface); border-width: 0 1.5px 1.5px 0; transform: rotate(40deg); }
-.dot.sq { border-radius: 3px; background: var(--t4); }
+.dot.sq { width: 15px; height: 15px; border-radius: 4px; background: var(--t4); color: #fff; display: inline-grid; place-items: center; }
 .dot.ga { width: 16px; border-radius: 3px 3px 6px 6px; background: var(--t2); }
 .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); }
 .dot.bad { background: var(--bad); position: relative; }

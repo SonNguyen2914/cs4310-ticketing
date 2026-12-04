@@ -82,17 +82,18 @@ function createGateway(opts = {}) {
   let ga = null;                                  // {first, count, tier, section}
   for (const sec of venue.sections) {
     if (sec.ga) { const f = sec.rows[0].first; ga = { first: f, count: sec.rows.reduce((a, r) => a + r.count, 0), tier: sec.tier, section: sec.id }; continue; }
-    for (const r of sec.rows) {
+    for (const [ri, r] of sec.rows.entries()) {
       for (let i = 0; i < r.count; i++) {
         const g = r.g, a = g[1] + i * g[2];
         const x = g.length === 3 ? venue.cx - g[0] * Math.cos(a) : g[0] + i * g[2];
         const y = g.length === 3 ? venue.cy + g[0] * Math.sin(a) : g[1] + i * g[3];
         dist[r.first + i] = Math.hypot(x - stageX, y - stageY);
       }
-      rows.push({ first: r.first, count: r.count, tier: sec.tier, section: sec.id });
+      rows.push({ first: r.first, count: r.count, tier: sec.tier, section: sec.id, frac: sec.rows.length > 1 ? ri / (sec.rows.length - 1) : 0 });   // frac: 0 front row, 1 back row
     }
   }
   const seatDist = (id) => dist[id];
+  const accSet = new Set(venue.acc || []);   // accessible spaces: never handed out by "best available" or taken by bot shoppers
 
   let proc = null, pool = [], mapConn = null, botConn = null, rr = 0;
   let ready = false, closed = false;
@@ -149,28 +150,32 @@ function createGateway(opts = {}) {
     round++; roundStart = Date.now();
     // Bot buyers take part of the house before doors. Each section gets its own story for this
     // show: sold out, nearly gone, selling steadily, or wide open. Better tiers sell out more often.
-    const pSold = [0.36, 0.32, 0, 0.18, 0.12, 0.08], pOpen = [0.05, 0.08, 0, 0.2, 0.28, 0.4];
+    // How wanted a section is: the 200s and 300s face the screen best, the back of the 100s sits
+    // under the overhang, the 400s are far and steep, and the middle of each level beats its ends.
+    const LEVEL = { 1: 0.8, 2: 1, 3: 0.9, 4: 0.62 }, perLevel = {};
+    for (const r of rows) { const L = Math.floor(r.section / 100); perLevel[L] = Math.max(perLevel[L] || 0, r.section % 100); }
     const rate = secRate = {};
     for (const r of rows) {
       if (r.section in rate) continue;
-      const x = Math.random();
-      rate[r.section] = x < pSold[r.tier] ? 1                                   // sold out
-        : x < pSold[r.tier] + 0.22 ? 0.9 + Math.random() * 0.07                 // a handful left
-        : x > 1 - pOpen[r.tier] ? 0.2 + Math.random() * 0.25                    // wide open
-        : 0.55 + Math.random() * 0.25;                                          // selling steadily
+      const L = Math.floor(r.section / 100), k = r.section % 100, n = perLevel[L];
+      const centre = 1 - Math.abs(k - (n + 1) / 2) / ((n - 1) / 2);            // 1 in the middle, 0 at the ends
+      const want = 0.2 + 0.8 * (LEVEL[L] || 0.7) * (0.5 + 0.5 * centre) + (Math.random() - 0.5) * 0.24;
+      rate[r.section] = want >= 0.85 ? (Math.random() < 0.7 ? 1 : 0.92 + Math.random() * 0.06) : Math.max(0.15, want);
     }
     const jobs = [];
     let bot = 1;
     const sell = (ids) => jobs.push(buyAs((l) => botConn.send(l), 1 + (bot++ % 999), ids));
     for (const r of rows) {
-      const want = rate[r.section];
+      // inside a section the front rows go first; the last rows of the 100s (under the overhang) go last
+      const sr = rate[r.section], under = r.section < 200 && r.frac > 0.7 ? 0.2 : 0;
+      const want = sr >= 1 ? 1 : Math.min(0.98, Math.max(0.05, sr + (0.5 - r.frac) * 0.4 - under));
       let i = 0;
       while (i < r.count) {
         const run = want >= 1 ? 8 : 1 + rnd(6);
         if (want >= 1 || Math.random() < want) {
           const ids = [];
-          for (let k = i; k < Math.min(r.count, i + run); k++) ids.push(r.first + k);
-          sell(ids);
+          for (let k = i; k < Math.min(r.count, i + run); k++) if (want >= 1 || !accSet.has(r.first + k) || Math.random() < 0.35) ids.push(r.first + k);
+          if (ids.length) sell(ids);
         }
         i += run + (want < 1 && Math.random() < 0.3 ? 1 : 0);
       }
@@ -271,7 +276,7 @@ function createGateway(opts = {}) {
         let ok = true, d = 0;
         for (let k = 0; k < n; k++) {
           const id = r.first + i + k;
-          if (cur[id] !== 'F' || (skip && skip.has(id))) { ok = false; i += k; break; }
+          if (cur[id] !== 'F' || accSet.has(id) || (skip && skip.has(id))) { ok = false; i += k; break; }
           d += seatDist(id);
         }
         if (ok) cands.push({ first: r.first + i, score: d / n });

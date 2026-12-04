@@ -110,7 +110,7 @@ for (const L of LEVELS) {
       nextId += x.n;
       return row;
     });
-    if (['304', '306', '308'].includes(id)) { // wheelchair spaces at the top of these sections
+    if (['102', '104', '107', '109', '203', '206', '209', '302', '304', '306', '308', '310', '403', '406', '409'].includes(id)) { // wheelchair and companion spaces at the top of these sections, on every level
       const t = srows[srows.length - 1];
       for (let i = 0; i < 4; i++) acc.push(t.first + i, t.first + t.count - 1 - i);
     }

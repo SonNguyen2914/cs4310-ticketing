@@ -17,7 +17,7 @@ let tickets = store.get('gf-tickets-sphere', []);
 const mine = new Map();           // seat -> expiresAt (server clock)
 const pending = new Set();
 let skew = 0, round = 0, phase = 'starting', resetAt = 0, online = false, maxSeats = 8;
-let qty = 2, tiersOn = null;
+let qty = 2, tiersOn = null, accOn = false;
 
 /* ---------- small UI helpers ---------- */
 function toast(msg) {
@@ -257,6 +257,14 @@ const listSoon = () => { if (!listTimer) listTimer = setTimeout(() => { listTime
 function renderList() {
   const rows = venue.sections.map((s, si) => ({ s, si, left: map.avail[si] }))
     .filter((r) => !tiersOn || tiersOn.has(r.s.tier)).sort((a, b) => a.s.tier - b.s.tier || a.si - b.si);
+  if (accOn) { // accessible spaces are picked on the map, one by one
+    $('#listbox').innerHTML = rows.filter((r) => map.accAvail[r.si] > 0).map(({ s, si }) => `<div class="sec-row">
+    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${esc(s.level)} · $${venue.tiers[s.tier].price}<span class="left-sm"> · ${map.accAvail[si]} accessible left</span></small></div>
+    <span class="left">${map.accAvail[si]} accessible left</span>
+    <button class="btn" data-view="${si}" aria-label="Show the accessible spaces in ${esc(s.name)} on the map">Show on map</button></div>`).join('')
+      || '<div class="empty"><b>No accessible spaces left</b>They are all taken for this show.</div>';
+    return;
+  }
   $('#listbox').innerHTML = rows.map(({ s, left }) => `<div class="sec-row${left < qty ? ' gone' : ''}">
     <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : esc(s.level)} · $${venue.tiers[s.tier].price}${left ? `<span class="left-sm"> · ${num(left)} left</span>` : ''}</small></div>
     <span class="left">${left ? num(left) + ' left' : 'Sold out'}</span>
@@ -387,13 +395,22 @@ async function start() {
   route();
 
   // price chips
-  $('#tiers').innerHTML = venue.tiers.map((t, i) => `<button class="chip" data-tier="${i}" aria-pressed="true" style="--c: var(--t${i})" aria-label="$${t.price}, ${esc(t.name)}"><i></i>$${t.price}</button>`).join('');
+  $('#tiers').innerHTML = `<button class="chip acc" data-acc="1" aria-pressed="false" aria-label="Show wheelchair accessible spaces only"><i><svg viewBox="-1 -1 2 2" width="11" height="11" aria-hidden="true"><circle cx="-.15" cy="-.62" r=".17" fill="currentColor"/><path d="M-.15-.4V.1H.35L.5.55M-.15-.15H.25M.295.444A.42.42 0 0 1-.495.156" fill="none" stroke="currentColor" stroke-width=".17" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Accessible</button>` + venue.tiers.map((t, i) => `<button class="chip" data-tier="${i}" aria-pressed="true" style="--c: var(--t${i})" aria-label="$${t.price}, ${esc(t.name)}"><i></i>$${t.price}</button>`).join('');
   $('#tiers').addEventListener('click', (e) => {
     const b = e.target.closest('.chip'); if (!b) return;
-    const on = new Set($$('#tiers .chip[aria-pressed="true"]').map((c) => Number(c.dataset.tier))), t = Number(b.dataset.tier);
+    if (b.dataset.acc) {
+      accOn = !accOn; b.setAttribute('aria-pressed', String(accOn)); map.accOnly = accOn; map.draw();
+      if (!$('#listbox').hidden) renderList();
+      if (accOn) {
+        let n = 0, secs = 0; for (const a of map.accAvail) if (a) { n += a; secs++; }
+        toast(n ? `${n} accessible ${n === 1 ? 'space' : 'spaces'} left, in ${secs} ${secs === 1 ? 'section' : 'sections'}. Tap a lit section, then a square.` : 'No accessible spaces left for this show.');
+      }
+      return;
+    }
+    const on = new Set($$('#tiers .chip[data-tier][aria-pressed="true"]').map((c) => Number(c.dataset.tier))), t = Number(b.dataset.tier);
     if (on.size === venue.tiers.length) { on.clear(); on.add(t); }            // first click on a full set: just this price
     else if (on.has(t)) { on.delete(t); if (!on.size) venue.tiers.forEach((_, i) => on.add(i)); } else on.add(t);
-    $$('#tiers .chip').forEach((c) => c.setAttribute('aria-pressed', String(on.has(Number(c.dataset.tier)))));
+    $$('#tiers .chip[data-tier]').forEach((c) => c.setAttribute('aria-pressed', String(on.has(Number(c.dataset.tier)))));
     tiersOn = on.size === venue.tiers.length ? null : on;
     map.tiersOn = tiersOn; map.draw(); if (!$('#listbox').hidden) renderList();
   });
@@ -402,7 +419,10 @@ async function start() {
   $('#best').addEventListener('click', () => best());
   $('#view-map').addEventListener('click', showMap);
   $('#view-list').addEventListener('click', showList);
-  $('#listbox').addEventListener('click', (e) => { const b = e.target.closest('[data-sec]'); if (b) best(b.dataset.sec, b); });
+  $('#listbox').addEventListener('click', (e) => {
+    const v = e.target.closest('[data-view]'); if (v) { showMap(); map.zoomToSection(Number(v.dataset.view)); return; }
+    const b = e.target.closest('[data-sec]'); if (b) best(b.dataset.sec, b);
+  });
   $('#z-in').addEventListener('click', () => map.zoomBy(1.7));
   $('#z-out').addEventListener('click', () => map.zoomBy(1 / 1.7));
   $('#z-fit').addEventListener('click', () => map.reset());

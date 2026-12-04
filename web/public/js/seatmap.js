@@ -36,6 +36,7 @@ export class SeatMap {
     this.mine = new Set(); this.pending = new Set();
     this.pulses = new Map(); this.secPulse = new Map();   // seat or section -> when it last changed hands
     this.still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.accOnly = false; this.accAvail = new Uint16Array(venue.sections.length);
     this.tiersOn = null;                   // Set of tier indexes, or null for all
     this.avail = new Uint16Array(venue.sections.length);
     this.total = venue.sections.map((s) => s.rows.reduce((a, r) => a + r.count, 0));
@@ -58,8 +59,8 @@ export class SeatMap {
   }
   setState(id, ch) { this.state[id] = ch === 'F' ? 0 : ch === 'H' ? 1 : 2; }
   recount() {
-    this.avail.fill(0);
-    for (let i = 0; i < this.n; i++) if (this.state[i] === 0) this.avail[this.secOf[i]]++;
+    this.avail.fill(0); this.accAvail.fill(0);
+    for (let i = 0; i < this.n; i++) if (this.state[i] === 0) { this.avail[this.secOf[i]]++; if (this.acc[i]) this.accAvail[this.secOf[i]]++; }
   }
   readTheme() {
     this.col = {
@@ -105,6 +106,15 @@ export class SeatMap {
   }
   reset() { this.animateTo(this.fitView()); }
   zoomToSection(si) {
+    if (this.accOnly) { // go straight to that section's accessible spaces
+      const ids = []; for (let i = 0; i < this.n; i++) if (this.acc[i] && this.secOf[i] === si) ids.push(i);
+      if (ids.length) { // fit all of them, clear of the legend
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        for (const id of ids) { x0 = Math.min(x0, this.x[id]); x1 = Math.max(x1, this.x[id]); y0 = Math.min(y0, this.y[id]); y1 = Math.max(y1, this.y[id]); }
+        const k = Math.min(this.W / (x1 - x0 + this.R * 10), this.H / (y1 - y0 + this.R * 26), 9 / this.R);
+        return this.animateTo(this.viewFor((x0 + x1) / 2, (y0 + y1) / 2, k));
+      }
+    }
     const p = this.v.sections[si].poly;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (const [x, y] of p) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
@@ -163,7 +173,7 @@ export class SeatMap {
       if (rush || (detail && !s.ga)) {
         g.globalAlpha = rush ? 0.05 : 0.08; g.fillStyle = rush ? c.muted : c.tiers[s.tier]; g.fill(); g.globalAlpha = 1;
       } else {
-        const live = on(s) && this.avail[si] > 0;
+        const live = on(s) && (this.accOnly ? this.accAvail[si] > 0 : this.avail[si] > 0);
         const alpha = live ? 1 : 0.14;   // one strength per price; how many are left is in the hover tip and the list
         s._label = live ? labelOn(c.tiers[s.tier], alpha, c.shell) : c.muted;
         g.globalAlpha = alpha;
@@ -246,24 +256,45 @@ export class SeatMap {
       g.stroke();
       return;
     }
-    const byTier = this.v.tiers.map(() => []), dim = this.v.tiers.map(() => []), off = [], mine = [], pend = [];
+    const byTier = this.v.tiers.map(() => []), dim = this.v.tiers.map(() => []), off = [], mine = [], pend = [], accFree = [], accOff = [];
     for (const i of vis) {
       if (this.mine.has(i)) mine.push(i);
       else if (this.pending.has(i)) pend.push(i);
-      else if (this.state[i] !== 0) off.push(i);
-      else { const t = this.v.sections[this.secOf[i]].tier; (!this.tiersOn || this.tiersOn.has(t) ? byTier : dim)[t].push(i); }
+      else if (this.state[i] !== 0) (this.acc[i] ? accOff : off).push(i);
+      else {
+        const t = this.v.sections[this.secOf[i]].tier, lit = (!this.tiersOn || this.tiersOn.has(t)) && (!this.accOnly || this.acc[i]);
+        (lit ? byTier : dim)[t].push(i);
+        if (this.acc[i] && lit) accFree.push(i);
+      }
     }
     g.fillStyle = c.off; g.beginPath(); for (const i of off) dot(i, Math.max(0.6, rp * 0.38)); g.fill();
+    const sq = (i, h) => { const sx = X(this.x[i]), sy = Y(this.y[i]); g.roundRect(sx - h, sy - h, h * 2, h * 2, h * 0.3); };
+    g.beginPath(); for (const i of accOff) sq(i, Math.max(0.8, rp * 0.5)); g.fill();   // a taken accessible space keeps its square
     const seats = (list) => {
       g.beginPath();
       for (const i of list) {
-        if (this.acc[i] && rp >= 3) { const sx = X(this.x[i]), sy = Y(this.y[i]); g.roundRect(sx - rp, sy - rp, rp * 2, rp * 2, rp * 0.3); } // accessible: square
+        if (this.acc[i]) sq(i, rp * 1.12); // accessible: a square, a little larger than a seat
         else dot(i, rp);
       }
       g.fill();
     };
     byTier.forEach((list, t) => { g.fillStyle = c.tiers[t]; seats(list); });
     g.globalAlpha = 0.22; dim.forEach((list, t) => { g.fillStyle = c.tiers[t]; seats(list); }); g.globalAlpha = 1;
+    if (rp >= 4.5) { // the wheelchair symbol inside each free accessible square
+      const h = rp * 0.8;
+      g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = h * 0.17; g.lineCap = 'round'; g.lineJoin = 'round';
+      for (const i of accFree) {
+        const sx = X(this.x[i]), sy = Y(this.y[i]);
+        g.beginPath(); g.arc(sx - 0.15 * h, sy - 0.62 * h, 0.17 * h, 0, 6.2832); g.fill();
+        g.beginPath();
+        g.moveTo(sx - 0.15 * h, sy - 0.4 * h); g.lineTo(sx - 0.15 * h, sy + 0.1 * h); g.lineTo(sx + 0.35 * h, sy + 0.1 * h); g.lineTo(sx + 0.5 * h, sy + 0.55 * h);
+        g.moveTo(sx - 0.15 * h, sy - 0.15 * h); g.lineTo(sx + 0.25 * h, sy - 0.15 * h);
+        g.moveTo(sx + 0.295 * h, sy + 0.444 * h); g.arc(sx - 0.1 * h, sy + 0.3 * h, 0.42 * h, 0.349, 3.491);
+        g.stroke();
+      }
+    } else if (rp >= 3) { // too small for the symbol: a white frame inside the square
+      g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, rp * 0.2); g.beginPath(); for (const i of accFree) sq(i, rp * 0.62); g.stroke();
+    }
     if (rp >= 11) { // seat numbers
       g.fillStyle = '#fff'; g.font = `600 ${rp * 0.9}px ${c.font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       for (const list of byTier) for (const i of list) g.fillText(this.numOf[i], X(this.x[i]), Y(this.y[i]) + 0.5);
