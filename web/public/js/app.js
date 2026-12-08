@@ -111,6 +111,8 @@ function liveBar() {
   if (bar.hidden) return;
   let left = 0; for (const n of map.avail) left += n;
   $('#live-left').textContent = num(left) + ' left';
+  const carts = Math.max(0, (map.heldNow || 0) - mine.size);
+  $('#live-carts').textContent = carts ? `${num(carts)} in carts` : '';
 }
 function liveNote(what) {
   liveBar();

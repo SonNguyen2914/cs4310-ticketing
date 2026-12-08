@@ -102,6 +102,7 @@ function createGateway(opts = {}) {
   let cur = 'F'.repeat(N);
   let counts = { free: N, held: 0, sold: 0, doubleGrants: 0, doubleSales: 0 };
   let inflight = 0, lastActivity = 0, nextBot = 0;
+  let rushAt = 0, watched = false, botDebt = 0;   // when the current rush began; whether anyone is watching; shoppers owed
   let secRate = {};               // section -> share sold before doors this show (1 = sold out)
   const sessions = new Map();     // token -> session
   const holds = new Map();        // seat -> {sess, at, expiresAt}
@@ -188,7 +189,7 @@ function createGateway(opts = {}) {
     cur = (await mapConn.send('MAP')).slice(7);
     await refreshCounts();
     phase = 'onsale'; resetAt = 0;
-    nextBot = Date.now() + 4000;
+    nextBot = Date.now() + 2000; rushAt = Date.now(); botDebt = 0;
     broadcast('snap', snapshot());
   }
   async function buyAs(send, cid, ids) { // RESERVE or GROUP, then CONFIRM each: the same commands a visitor's purchase uses
@@ -233,30 +234,39 @@ function createGateway(opts = {}) {
       } else if (phase === 'soldout' && now >= resetAt) {
         await newRound(true);
       } else if (phase === 'onsale' && now >= nextBot) {
-        // demand: a rush in the first 90 seconds after doors, then a steady stream
-        nextBot = now + (now - roundStart < 90e3 ? 400 + rnd(900) : 1200 + rnd(2600));
-        if (streams.size || now - lastActivity < 15 * 60e3) botShop().catch(() => {});
+        // An on-sale rush: about a dozen shoppers a second when doors open (or when the first
+        // visitor shows up), easing over a few minutes to a steady two or three a second.
+        const active = streams.size > 0 || now - lastActivity < 15 * 60e3;
+        if (active && !watched) rushAt = now;
+        watched = active;
+        if (active) {
+          const age = (now - rushAt) / 1000, perSec = 2.5 + 10 * Math.exp(-age / 90);
+          botDebt = Math.min(10, botDebt + perSec * 0.4 * (0.5 + Math.random()));
+          const taken = new Set();                         // so shoppers in the same instant do not all reach for one block
+          while (botDebt >= 1) { botDebt--; botShop(taken, age < 240).catch(() => {}); }
+        }
       }
     } catch (e) { /* the exit handler restarts the server */ } finally { ticking = false; }
   }
   const snapshotLite = () => ({ round, phase, counts, resetAt, now: Date.now() });
   // One bot shopper: hold seats, think at checkout, then buy, or change their mind and let go.
   // Same commands a visitor uses, so everyone watching sees the seats go on hold, sell or come back.
-  async function botShop() {
+  async function botShop(taken, rush) {
     const n = [1, 2, 2, 2, 3, 4, 4, 6][rnd(8)], r = round;
     let pick = null;
-    if (ga && Math.random() < 0.12) pick = pickBlock(n, null, ga.section);
+    if (ga && Math.random() < 0.12) pick = pickBlock(n, null, ga.section, 1, taken);
     else {
       const open = Object.keys(secRate).filter((k) => secRate[k] < 1);   // busier sections draw more shoppers
       let x = Math.random() * open.reduce((t, k) => t + secRate[k], 0), sec = null;
       for (const k of open) { x -= secRate[k]; if (x <= 0) { sec = k; break; } }
-      pick = (sec && pickBlock(n, null, sec, 6)) || pickBlock(n, null, null, 40);
+      pick = (sec && pickBlock(n, null, sec, 6, taken)) || pickBlock(n, null, null, 40, taken);
     }
     if (!pick) return;
+    for (const id of pick) taken.add(id);
     const cid = 1 + rnd(999);
     const got = pick.length === 1 ? await botCmd(`RESERVE ${pick[0]} ${cid}`) : await botCmd(`GROUP ${cid} ${pick.join(' ')}`);
     if (!got.startsWith('OK')) return;
-    await sleep(2500 + rnd(14000));
+    await sleep(rush ? 1500 + rnd(6000) : 2500 + rnd(12000));   // in the rush people check out fast
     if (round !== r || phase === 'starting') return;
     const verb = Math.random() < 0.82 ? 'CONFIRM' : 'CANCEL';
     await Promise.all(pick.map((id) => botCmd(`${verb} ${id} ${cid}`)));

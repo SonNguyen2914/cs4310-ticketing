@@ -156,7 +156,9 @@ main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 40px; }
 .livebar b { color: var(--ink); font-weight: 800; }
 .livebar span { font-variant-numeric: tabular-nums; }
 .livebar #live-note { overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
-.livebar #live-note:not(:empty)::before { content: "· "; color: var(--muted); }
+.livebar #live-note:not(:empty)::before, .livebar #live-carts:not(:empty)::before { content: "· "; color: var(--muted); }
+.livebar #live-carts { color: var(--warn); font-weight: 700; }
+.livebar #live-carts:empty { display: none; }
 @keyframes livedot { 50% { opacity: .25; } }
 .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
 .dot.avail { background: var(--t2); } .dot.off { width: 6px; height: 6px; margin: 0 2.5px; background: var(--seat-off); }

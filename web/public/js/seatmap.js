@@ -59,8 +59,8 @@ export class SeatMap {
   }
   setState(id, ch) { this.state[id] = ch === 'F' ? 0 : ch === 'H' ? 1 : 2; }
   recount() {
-    this.avail.fill(0); this.accAvail.fill(0);
-    for (let i = 0; i < this.n; i++) if (this.state[i] === 0) { this.avail[this.secOf[i]]++; if (this.acc[i]) this.accAvail[this.secOf[i]]++; }
+    this.avail.fill(0); this.accAvail.fill(0); this.heldNow = 0;
+    for (let i = 0; i < this.n; i++) if (this.state[i] === 1) this.heldNow++; else if (this.state[i] === 0) { this.avail[this.secOf[i]]++; if (this.acc[i]) this.accAvail[this.secOf[i]]++; }
   }
   readTheme() {
     this.col = {
