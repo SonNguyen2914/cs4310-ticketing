@@ -80,7 +80,9 @@ function createGateway(opts = {}) {
   const dist = new Float32Array(N);
   const rows = [];
   let ga = null;                                  // {first, count, tier, section}
+  const suites = [], suiteOf = new Int16Array(N).fill(-1);   // suites are sold whole: {id, first, count}
   for (const sec of venue.sections) {
+    if (sec.suite) { const r = sec.rows[0]; for (let i = 0; i < r.count; i++) suiteOf[r.first + i] = suites.length; suites.push({ id: sec.id, first: r.first, count: r.count }); continue; }
     if (sec.ga) { const f = sec.rows[0].first; ga = { first: f, count: sec.rows.reduce((a, r) => a + r.count, 0), tier: sec.tier, section: sec.id }; continue; }
     for (const [ri, r] of sec.rows.entries()) {
       for (let i = 0; i < r.count; i++) {
@@ -198,6 +200,7 @@ function createGateway(opts = {}) {
     // (client 997): some are cancelled two and three and a half minutes in, and the server's own
     // hold timer frees the rest, so they come back on sale while people are watching.
     for (const id of killSet) jobs.push(buyAs((l) => botConn.send(l), 998, [id]));
+    for (const q of suites) if (Math.random() < 0.45) sell(suiteIds(q));   // nearly half the suites are gone before doors
     await Promise.all(jobs);
     prodHolds = [];
     const m0 = (await mapConn.send('MAP')).slice(7);
@@ -277,13 +280,17 @@ function createGateway(opts = {}) {
     } catch (e) { /* the exit handler restarts the server */ } finally { ticking = false; }
   }
   const snapshotLite = () => ({ round, phase, counts, resetAt, now: Date.now() });
+  const suiteIds = (q) => Array.from({ length: q.count }, (_, k) => q.first + k);
+  const suiteFree = (q) => { for (let k = 0; k < q.count; k++) if (cur[q.first + k] !== 'F') return false; return true; };
   // One bot shopper: hold seats, think at checkout, then buy, or change their mind and let go.
   // Same commands a visitor uses, so everyone watching sees the seats go on hold, sell or come back.
   async function botShop(taken, rush) {
     let n = [1, 2, 2, 2, 3, 4, 4, 6][rnd(8)];
     const r = round;
     let pick = null;
-    if (ga && Math.random() < 0.12) pick = pickBlock(n, null, ga.section, 1, taken);
+    const openSuites = suites.filter((q) => suiteFree(q) && !taken.has(q.first));
+    if (openSuites.length && Math.random() < 0.012) pick = suiteIds(openSuites[rnd(openSuites.length)]);   // now and then a party takes a whole suite
+    else if (ga && Math.random() < 0.12) pick = pickBlock(n, null, ga.section, 1, taken);
     else {
       const open = Object.keys(secRate).filter((k) => secRate[k] < 1);   // busier sections draw more shoppers
       let x = Math.random() * open.reduce((t, k) => t + secRate[k], 0), sec = null;
@@ -292,7 +299,8 @@ function createGateway(opts = {}) {
       while (!pick && n > 1) pick = pickBlock(--n, null, null, 40, taken);   // no block that size left: settle for fewer together
     }
     if (!pick) { // the very last tickets, wherever they are (accessible spaces are released to everyone at the end)
-      for (let id = 0; id < N; id++) if (cur[id] === 'F' && !taken.has(id)) { pick = [id]; break; }
+      for (let id = 0; id < N; id++) if (cur[id] === 'F' && !taken.has(id) && suiteOf[id] < 0) { pick = [id]; break; }
+      if (!pick && openSuites.length) pick = suiteIds(openSuites[0]);
     }
     if (!pick) return;
     for (const id of pick) taken.add(id);
@@ -563,13 +571,22 @@ function createGateway(opts = {}) {
         return true;
       }
       if (route === 'hold' || route === 'best') {
+        if (route === 'hold' && typeof body.suite === 'string') { // the whole suite or nothing, and nothing else in the same order
+          const q = suites.find((x) => x.id === body.suite);
+          if (!q) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
+          if (s.held.size) { send(res, 200, { ok: false, reason: 'suite_only', ...mine(s) }); return true; }
+          const ok = await holdSeats(s, suiteIds(q));
+          send(res, 200, { ok, reason: ok ? undefined : 'taken', seats: ok ? suiteIds(q) : [], ...mine(s) });
+          return true;
+        }
         const n = route === 'hold' ? (Array.isArray(body.seats) ? body.seats.length : 0) : body.n;
         if (!Number.isInteger(n) || n < 1 || n > MAX_SEATS) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
         if (s.held.size + n > MAX_SEATS) { send(res, 200, { ok: false, reason: 'limit', max: MAX_SEATS, ...mine(s) }); return true; }
         if (heldByIp(ip) + n > MAX_HELD_PER_IP) { send(res, 429, { ok: false, reason: 'slow_down' }); return true; }
         if (route === 'hold') {
           const seats = seatList(body.seats);
-          if (!seats || seats.some((x) => s.held.has(x))) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
+          if (!seats || seats.some((x) => s.held.has(x) || suiteOf[x] >= 0)) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
+          if ([...s.held.keys()].some((x) => suiteOf[x] >= 0)) { send(res, 200, { ok: false, reason: 'suite_only', ...mine(s) }); return true; }
           const ok = await holdSeats(s, seats);
           send(res, 200, { ok, reason: ok ? undefined : 'taken', seats, ...mine(s) });
           return true;
@@ -603,8 +620,10 @@ function createGateway(opts = {}) {
         return true;
       }
       if (route === 'release') {
-        const seats = seatList(body.seats);
-        if (!seats) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
+        const first = seatList(body.seats);
+        if (!first) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
+        const seats = new Set(first);                       // letting go of one suite seat lets go of the suite
+        for (const x of first) if (suiteOf[x] >= 0) suiteIds(suites[suiteOf[x]]).forEach((y) => seats.add(y));
         for (const seat of seats) {
           if (!s.held.has(seat)) continue;
           holds.delete(seat); s.held.delete(seat);

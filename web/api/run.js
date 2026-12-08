@@ -5,7 +5,7 @@
 // never touches the live sale. The demo, the build and the delay flag are
 // picked from fixed lists; nothing from the request reaches a command line.
 //
-//   GET /api/run?demo=rush&build=cas&delay=1      50,000 buyers, 20,000 tickets
+//   GET /api/run?demo=rush&build=cas&delay=1      50,000 buyers, 20,276 tickets
 //   GET /api/run?demo=hold&build=holdrace&delay=1
 //   GET /api/run?demo=groups&build=deadlock&delay=0
 //   GET /api/run?demo=groups&build=watchdog&delay=1&pair=1   two buyers, the same four seats, opposite order
@@ -123,8 +123,8 @@ async function handle(q) {
   let srvArgs, cmd, args;
 
   if (demo === 'rush') {
-    srvArgs = ['-n', '20000'];                     // the venue on the page: 17,600 seats + 2,400 floor tickets
-    cmd = 'rushgen'; args = [...H, '-b', '50000', '-n', '20000', '-c', '128', '-m'];
+    srvArgs = ['-n', '20276'];                     // the venue on the page: 17,600 seats + 2,400 floor tickets + 23 suites of 12
+    cmd = 'rushgen'; args = [...H, '-b', '50000', '-n', '20276', '-c', '128', '-m'];
   } else if (demo === 'hold') {
     srvArgs = ['-n', '16', '-T', '20', '-P', '1'];
     cmd = 'holdgen'; args = [...H, '-c', '16', '-n', '16', '-r', '20', '-k', '4', '-T', '20'];

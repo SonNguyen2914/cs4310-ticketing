@@ -268,11 +268,11 @@ comment in `fixed/trylock-backoff/strategy.c`). The only spinning loop is in
 
 `web/` is a ticket-buying site in front of the real server: a demo sale of a
 past show (ILLENIUM's ODYSSEY at Sphere, Las Vegas) with a map of the venue's
-17,600 seats and 2,400 standing floor tickets, hold-with-countdown, checkout
+17,600 seats, 2,400 standing floor tickets and 23 suites of 12 (20,276 tickets), hold-with-countdown, checkout
 and tickets. Section and row layout follows published seating guides; seats
 per row are approximate, prices are made up, and the page says it is a demo.
 
-- **Live sale.** `web/gateway/` runs one long-lived `server-cas -n 20000 -T 300000`
+- **Live sale.** `web/gateway/` runs one long-lived `server-cas -n 20276 -T 300000`
   (`MAX_SEATS` is 32,768; the course tests still use 5,000)
   and is the only thing that talks to it. A seat click is `RESERVE`, "best
   available" for several seats is `GROUP`, checkout is `CONFIRM`, removing a
@@ -282,7 +282,7 @@ per row are approximate, prices are made up, and the page says it is a demo.
   sell-out). Bot buyers use the same commands.
 - **On-sale rush and Engineering drawer.** `web/api/run.js` (a Vercel function)
   starts a fresh broken or fixed build per request and runs `rushgen`
-  (50,000 buyers, 20,000 tickets),
+  (50,000 buyers, 20,276 tickets),
   `holdgen` or `groupgen` against it.
 - **Two buyers, the same four seats.** The first panel of the Engineering
   drawer (also the "Two-buyer deadlock test" button under the map). Buyer A
@@ -308,6 +308,9 @@ per row are approximate, prices are made up, and the page says it is a demo.
   camera position); blocks held by the production (client 997, real `GROUP`
   holds) are `CANCEL`led minutes into the sale or freed by the server's hold
   timer. *Parties:* "best available" splits a group only when asked.
+  *Suites:* 23 boxes between the 200 and 300 Levels, each held, released and
+  bought as one `GROUP` of 12; a suite is an order on its own (23 is the
+  published count, 12 seats each is ours).
   *Sold out:* a show sells every ticket, counts down 15 s, then the next opens.
 - **Prices** (page only, no payment anywhere). Each row has an all-in list
   price in `venue.json` (front rows more, back rows less, limited-view rows

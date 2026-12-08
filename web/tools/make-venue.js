@@ -34,7 +34,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const SEATS = 17600, GA = 2400;
+const SEATS = 17600, GA = 2400, SUITES = 23, SUITE_SEATS = 12;   // 23 suites is published; 12 seats each is our number
 const P = 5.6;            // seat pitch along a row
 const RP = P * 0.7;       // row pitch (the bowl is steep: rows sit closer than seats)
 const AISLE = 9;
@@ -42,7 +42,7 @@ const EXTRA = (5 * Math.PI) / 180;   // the bowl wraps a little past a half circ
 const LEVELS = [
   { name: '100 Level', base: 100, sections: 10, rows: 26, firstRow: 12, gap: 0 },
   { name: '200 Level', base: 200, sections: 11, rows: 21, firstRow: 1, gap: 12 },
-  { name: '300 Level', base: 300, sections: 11, rows: 20, firstRow: 1, gap: 12 },
+  { name: '300 Level', base: 300, sections: 11, rows: 20, firstRow: 1, gap: 34 },   // the wide gap below it is the suite ring
   { name: '400 Level', base: 400, sections: 11, rows: 25, firstRow: 1, gap: 6 },
 ];
 const TIERS = [
@@ -52,6 +52,7 @@ const TIERS = [
   { price: 195, name: '100 and 200 Level, sides' },
   { price: 145, name: '300 Level' },
   { price: 89, name: '400 Level' },
+  { price: 450, name: 'Suite, 12 seats, sold whole' },
 ];
 const tierOf = (level, n) => {
   if (level.base === 100) return n >= 4 && n <= 7 ? 1 : 3;
@@ -181,6 +182,22 @@ sections.push({
   rows: grid.filter((x) => x.n > 0).map((x) => { const row = { label: 'GA', first: nextId, count: x.n, g: [r1(x.x0), r1(x.y), r1(gp), 0], p: TIERS[2].price }; nextId += x.n; return row; }),
 });
 if (nextId !== SEATS + GA) throw new Error('ticket ids ' + nextId);
+
+/* ---- suites: a ring of 23 boxes between the 200 and 300 Levels, each sold whole ---- */
+{
+  const ra = LEVELS[1].r1 + 9, rb = LEVELS[2].r0 - 9, rm = (ra + rb) / 2, span = (Math.PI + 2 * EXTRA) / SUITES;
+  for (let k = 0; k < SUITES; k++) {
+    const b0 = -EXTRA + k * span, b1 = b0 + span, g = 2.2;
+    const edge = (r) => Array.from({ length: 5 }, (_, j) => at(r, b0 + g / r + ((span - (2 * g) / r) * j) / 4));
+    const [lx, ly] = at(rm, (b0 + b1) / 2), da = (span - 14 / rm) / (SUITE_SEATS - 1);
+    sections.push({
+      id: 'S' + (k + 1), name: 'Suite ' + (k + 1), level: 'Suite Level', tier: 6, suite: true, poly: [...edge(ra), ...edge(rb).reverse()], lx, ly,
+      rows: [{ label: 'Suite', first: nextId, count: SUITE_SEATS, g: [r1(rm), r5(b0 + 7 / rm), r5(da)], p: TIERS[6].price }],
+    });
+    nextId += SUITE_SEATS;
+  }
+}
+if (nextId !== SEATS + GA + SUITES * SUITE_SEATS) throw new Error('suite ids ' + nextId);
 acc.sort((a, b) => a - b); comp.sort((a, b) => a - b); kill.sort((a, b) => a - b);
 
 // outline of the building: the bowl, closed by the screen wall behind the stage
@@ -190,7 +207,7 @@ for (let j = 1; j < 24; j++) { const t = (Math.PI * j) / 24; shell.push([r1(CX +
 
 const venue = {
   name: 'Sphere', city: 'Las Vegas', w: 2 * CX, h: Math.ceil(CY + R_OUT + 24), cx: CX, cy: CY,
-  seatR: r1(P * 0.3), seats: SEATS, total: SEATS + GA,
+  seatR: r1(P * 0.3), seats: SEATS, total: SEATS + GA + SUITES * SUITE_SEATS,
   stage, mix, shell, tiers: TIERS, sections, acc, comp, kill,
 };
 const out = path.join(__dirname, '..', 'public', 'venue.json');

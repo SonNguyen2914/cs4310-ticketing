@@ -23,10 +23,10 @@ export class SeatMap {
     this.acc = new Uint8Array(n); this.gaSeat = new Uint8Array(n);
     this.rows = [];
     venue.sections.forEach((s, si) => s.rows.forEach((r) => {
-      const ri = this.rows.length, g = r.g; this.rows.push({ ...r, sec: si, ga: !!s.ga });
+      const ri = this.rows.length, g = r.g; this.rows.push({ ...r, sec: si, ga: !!(s.ga || s.suite) });
       for (let i = 0; i < r.count; i++) {
         const id = r.first + i;
-        this.secOf[id] = si; this.rowOf[id] = ri; this.numOf[id] = i + 1; this.gaSeat[id] = s.ga ? 1 : 0;
+        this.secOf[id] = si; this.rowOf[id] = ri; this.numOf[id] = i + 1; this.gaSeat[id] = s.ga || s.suite ? 1 : 0;   // tickets with no spot of their own on the map: the floor, and suites
         if (g.length === 3) { const a = g[1] + i * g[2]; this.x[id] = venue.cx - g[0] * Math.cos(a); this.y[id] = venue.cy + g[0] * Math.sin(a); }
         else { this.x[id] = g[0] + i * g[2]; this.y[id] = g[1] + i * g[3]; }
       }
@@ -56,7 +56,7 @@ export class SeatMap {
   info(id) {
     const s = this.v.sections[this.secOf[id]], t = this.v.tiers[s.tier], row = this.rows[this.rowOf[id]], base = row.p || t.price;
     return {
-      id, section: s.id, sectionName: s.name, level: s.level, ga: !!s.ga, row: row.label, num: this.numOf[id], tier: s.tier,
+      id, section: s.id, sectionName: s.name, level: s.level, ga: !!s.ga, suite: !!s.suite, row: row.label, num: this.numOf[id], tier: s.tier,
       base, price: this.o.price ? this.o.price(base, this.secOf[id]) : base,   // list price of the row; what it costs right now
       acc: !!this.acc[id], comp: !!this.comp[id], kill: !!this.kill[id], lv: !!row.lv,
     };
@@ -199,9 +199,10 @@ export class SeatMap {
     }
 
     // sections
+    const mineSecs = new Set(); for (const id of this.mine) mineSecs.add(this.secOf[id]);
     v.sections.forEach((s, si) => {
       path(s.poly);
-      if (rush || (detail && !s.ga)) {
+      if (rush || (detail && !s.ga && !s.suite)) {
         g.globalAlpha = rush ? 0.05 : 0.08; g.fillStyle = rush ? c.muted : c.tiers[s.tier]; g.fill(); g.globalAlpha = 1;
       } else {
         const live = on(s) && (this.accOnly ? this.accAvail[si] > 0 : this.avail[si] > 0);
@@ -209,7 +210,7 @@ export class SeatMap {
         s._label = live ? labelOn(c.tiers[s.tier], alpha, c.shell) : c.muted;
         g.globalAlpha = alpha;
         g.fillStyle = live ? c.tiers[s.tier] : c.muted; g.fill(); g.globalAlpha = 1;
-        if (si === this.hoverSec) { g.lineWidth = 2; g.strokeStyle = c.ink; g.stroke(); }
+        if (si === this.hoverSec || (s.suite && mineSecs.has(si))) { g.lineWidth = 2; g.strokeStyle = c.ink; g.stroke(); }
       }
     });
 
@@ -219,11 +220,12 @@ export class SeatMap {
     // section labels (overview), row numbers and seat numbers (close up)
     g.textAlign = 'center'; g.textBaseline = 'middle';
     v.sections.forEach((s, si) => {
-      const solid = !rush && (!detail || s.ga);
+      const solid = !rush && (!detail || s.ga || s.suite);
       if (!solid && rp >= 6) return;
-      g.font = `700 ${Math.max(8, Math.min((s.ga ? 17 : 15) * k, 22))}px ${c.font}`;
+      if (s.suite && (rush || rp < 1.5)) return;                  // suite numbers only once there is room for them
+      g.font = `700 ${Math.max(8, Math.min((s.ga ? 17 : s.suite ? 7 : 15) * k, 22))}px ${c.font}`;
       if (solid) g.fillStyle = s._label || c.muted; else { g.globalAlpha = 0.7; g.fillStyle = c.ink; }
-      let label = s.ga ? 'GA FLOOR' : s.id;
+      let label = s.ga ? 'GA FLOOR' : s.suite && mineSecs.has(si) ? s.id + ' ✓' : s.id;
       if (s.ga && !rush) { let mineHere = 0; for (const id of this.mine) if (this.secOf[id] === si) mineHere++; if (mineHere) label += ` · ${mineHere} yours`; }
       g.fillText(label, X(s.lx), Y(s.ly)); g.globalAlpha = 1;
     });
@@ -247,7 +249,7 @@ export class SeatMap {
       if (p >= 1) { this.secPulse.delete(si); continue; }
       alive = true;
       const s = this.v.sections[si];
-      if (detail && !s.ga) continue;
+      if (detail && !s.ga && !s.suite) continue;
       path(s.poly); g.globalAlpha = (1 - p) * 0.4; g.fillStyle = '#fff'; g.fill();
     }
     g.strokeStyle = this.col.ink;
@@ -373,7 +375,7 @@ export class SeatMap {
     });
   }
   get seatLevel() { return this.R * this.view.k >= 4.2; }
-  isGa(si) { return si >= 0 && !!this.v.sections[si].ga; }
+  isGa(si) { return si >= 0 && !!(this.v.sections[si].ga || this.v.sections[si].suite); }
 
   /* ---------- input ---------- */
   bind() {
@@ -431,7 +433,7 @@ export class SeatMap {
   click([x, y], e) {
     if (this.mode === 'rush') return;
     const si = this.sectionAt(x, y);
-    if (this.isGa(si)) { if (this.o.onGa) this.o.onGa(si, e.pointerType); return; }   // the floor: one click holds tickets, there are no spots to pick
+    if (this.isGa(si)) { const cb = this.v.sections[si].suite ? this.o.onSuite : this.o.onGa; if (cb) cb(si, e.pointerType); return; }   // the floor: one click holds tickets, there are no spots to pick
     if (this.seatLevel) { const id = this.seatAt(x, y); if (id >= 0 && this.o.onSeat) this.o.onSeat(id, e.pointerType); return; }
     this.setHover(-1, -1, e);
     if (si >= 0) this.zoomToSection(si); else this.animateTo(this.viewFor((x - this.view.x) / this.view.k, (y - this.view.y) / this.view.k, this.view.k * 1.8));

@@ -2,7 +2,7 @@
   --font: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --bg: #f5f5f7; --surface: #ffffff; --raised: #ffffff; --ink: #111217; --muted: #5d616c; --line: #e3e4ea;
   --accent: #4f46e5; --on-accent: #ffffff; --accent-soft: #eeedfd;
-  --t0: #d6336c; --t1: #9c36b5; --t2: #1c7ed6; --t3: #0c8599; --t4: #e8590c; --t5: #5c677d;
+  --t0: #d6336c; --t1: #9c36b5; --t2: #1c7ed6; --t3: #0c8599; --t4: #e8590c; --t5: #5c677d; --t6: #b08900;
   --seat-off: #c5c8d1; --map-shell: #eef0f4;
   --ok: #1f7a35; --bad: #c92a2a; --warn: #f08c00;
   --shadow: 0 1px 2px rgba(16,18,23,.06), 0 8px 24px rgba(16,18,23,.08);
@@ -13,7 +13,7 @@
   :root:not([data-theme="light"]) {
     --bg: #0c0d10; --surface: #16171c; --raised: #1d1e25; --ink: #f1f2f5; --muted: #a2a6b2; --line: #2a2c35;
     --accent: #918cff; --on-accent: #0d0e12; --accent-soft: #23234a;
-    --t0: #f06595; --t1: #cc5de8; --t2: #4dabf7; --t3: #22b8cf; --t4: #ff922b; --t5: #94a3b8;
+    --t0: #f06595; --t1: #cc5de8; --t2: #4dabf7; --t3: #22b8cf; --t4: #ff922b; --t5: #94a3b8; --t6: #fcc419;
     --seat-off: #3a3d48; --map-shell: #1c1d24;
     --ok: #51cf66; --bad: #ff6b6b; --warn: #fcc419;
     --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
@@ -23,7 +23,7 @@
 :root[data-theme="dark"] {
   --bg: #0c0d10; --surface: #16171c; --raised: #1d1e25; --ink: #f1f2f5; --muted: #a2a6b2; --line: #2a2c35;
   --accent: #918cff; --on-accent: #0d0e12; --accent-soft: #23234a;
-  --t0: #f06595; --t1: #cc5de8; --t2: #4dabf7; --t3: #22b8cf; --t4: #ff922b; --t5: #94a3b8;
+  --t0: #f06595; --t1: #cc5de8; --t2: #4dabf7; --t3: #22b8cf; --t4: #ff922b; --t5: #94a3b8; --t6: #fcc419;
   --seat-off: #3a3d48; --map-shell: #1c1d24;
   --ok: #51cf66; --bad: #ff6b6b; --warn: #fcc419;
   --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
