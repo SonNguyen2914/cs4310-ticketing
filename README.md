@@ -300,6 +300,25 @@ per row are approximate, prices are made up, and the page says it is a demo.
 - **Accessible spaces.** 120 wheelchair spaces in the top row of 15 sections
   (`acc` in `venue.json`). Bots and "best available" leave them alone; the
   Accessible filter finds them.
+- **Box-office rules** (all in `web/gateway/gateway.js`; the C server is unchanged).
+  *Lone seat:* checkout, "best available", the bots and the pre-sale never
+  strand one free seat when the same seats could be taken without doing so.
+  *Companion seats:* sold only with the wheelchair space beside them.
+  *Kills and holds:* 16 seats are never sold (behind the mix position, a
+  camera position); blocks held by the production (client 997, real `GROUP`
+  holds) are `CANCEL`led minutes into the sale or freed by the server's hold
+  timer. *Parties:* "best available" splits a group only when asked.
+  *Sold out:* a show sells every ticket, counts down 15 s, then the next opens.
+- **Prices** (page only, no payment anywhere). Each row has an all-in list
+  price in `venue.json` (front rows more, back rows less, limited-view rows
+  under the overhang least); a section costs 10% then 25% more as it sells
+  through; a held seat keeps its price; the cart splits face value and fees.
+- **After the sale.** The gateway keeps each ticket's current code. Barcodes
+  change every 15 s (`/live/tickets`). A transfer (`/live/transfer`, then
+  `/live/claim`) or a resale (`/live/resell`, capped at 10% over list price,
+  then `/live/buy`) issues a new code, so the old one stops working; the seat
+  stays `SOLD` on the C server. All sales are final: there is no refund,
+  because the protocol has no way to un-sell a seat.
 - **Venue.** `node web/tools/make-venue.js` writes `web/public/venue.json`
   (seat id = the server's seat number).
 

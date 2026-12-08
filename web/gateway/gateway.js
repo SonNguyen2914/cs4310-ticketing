@@ -93,6 +93,9 @@ function createGateway(opts = {}) {
     }
   }
   const seatDist = (id) => dist[id];
+  const compSet = new Set(venue.comp || []), killSet = new Set(venue.kill || []);
+  const priceOf = new Uint16Array(N);          // all-in price of each seat, for the resale cap
+  for (const sec of venue.sections) for (const r of sec.rows) for (let i = 0; i < r.count; i++) priceOf[r.first + i] = r.p || venue.tiers[sec.tier].price;
   const rowOf = new Int32Array(N).fill(-1);
   rows.forEach((r, ri) => { for (let i = 0; i < r.count; i++) rowOf[r.first + i] = ri; });
   const accSet = new Set(venue.acc || []);   // accessible spaces: never handed out by "best available" or taken by bot shoppers
@@ -104,6 +107,7 @@ function createGateway(opts = {}) {
   let cur = 'F'.repeat(N);
   let counts = { free: N, held: 0, sold: 0, doubleGrants: 0, doubleSales: 0 };
   let inflight = 0, lastActivity = 0, nextBot = 0;
+  let prodHolds = [];             // blocks the production is holding back: {ids, section, at}
   let rushAt = 0, watched = false, botDebt = 0;   // when the current rush began; whether anyone is watching; shoppers owed
   let secRate = {};               // section -> share sold before doors this show (1 = sold out)
   const sessions = new Map();     // token -> session
@@ -150,7 +154,7 @@ function createGateway(opts = {}) {
     if (reset) await botConn.send('RESET');
     holds.clear();
     for (const s of sessions.values()) { if (s.held.size) s.expired.push(...s.held.keys()); s.held.clear(); }
-    round++; roundStart = Date.now();
+    round++; roundStart = Date.now(); tix.clear(); claims.clear();
     // Bot buyers take part of the house before doors. Each section gets its own story for this
     // show: sold out, nearly gone, selling steadily, or wide open. Better tiers sell out more often.
     // How wanted a section is: the 200s and 300s face the screen best, the back of the 100s sits
@@ -190,7 +194,19 @@ function createGateway(opts = {}) {
       const gone = ga.count * (0.7 + Math.random() * 0.25);
       for (let i = 0; i < gone; i += 8) sell(Array.from({ length: Math.min(8, ga.count - i) }, (_, k) => ga.first + i + k));
     }
+    // Kills are sold to the house and stay sold. Production holds are real holds by the house
+    // (client 997): some are cancelled two and three and a half minutes in, and the server's own
+    // hold timer frees the rest, so they come back on sale while people are watching.
+    for (const id of killSet) jobs.push(buyAs((l) => botConn.send(l), 998, [id]));
     await Promise.all(jobs);
+    prodHolds = [];
+    const m0 = (await mapConn.send('MAP')).slice(7);
+    for (const r of rows) {
+      if (prodHolds.length >= 14 || r.frac > 0.2 || rate[r.section] >= 1 || Math.random() > 0.35) continue;
+      const mid = r.first + Math.floor(r.count / 2) - 3, ids = [];
+      for (let id = mid; id < mid + 6 && id < r.first + r.count; id++) if (m0[id] === 'F' && !accSet.has(id) && !killSet.has(id)) ids.push(id);
+      if (ids.length >= 4 && (await botConn.send(`GROUP 997 ${ids.join(' ')}`)).startsWith('OK')) prodHolds.push({ ids, section: r.section, at: Date.now() + (prodHolds.length % 2 ? 120e3 : 210e3) });
+    }
     cur = (await mapConn.send('MAP')).slice(7);
     await refreshCounts();
     phase = 'onsale'; resetAt = 0;
@@ -208,7 +224,7 @@ function createGateway(opts = {}) {
     const g = (k) => Number((s.match(new RegExp(k + '=(\\d+)')) || [])[1] || 0);
     counts = { free: g('free'), held: g('held'), sold: g('sold'), doubleGrants: g('double_grants'), doubleSales: g('double_sales') };
   }
-  const snapshot = () => ({ round, phase, map: cur, counts, resetAt, now: Date.now(), holdMs: HOLD_MS });
+  const snapshot = () => ({ round, phase, map: cur, counts, resetAt, now: Date.now(), holdMs: HOLD_MS, resale: resaleList() });
 
   /* ---- the poller: MAP is the single source of truth for what everyone sees ---- */
   let ticking = false, tickN = 0;
@@ -234,6 +250,11 @@ function createGateway(opts = {}) {
       if (++tickN % 5 === 0) await refreshCounts();
       const now = Date.now();
       const watching = streams.size > 0 || now - lastActivity < 10 * 60e3;
+      for (const h of prodHolds) { // production release
+        if (h.done || now < h.at || phase !== 'onsale') continue;
+        h.done = true;
+        Promise.all(h.ids.map((id) => botCmd(`CANCEL ${id} 997`))).then(() => broadcast('release', { section: h.section, n: h.ids.length })).catch(() => {});
+      }
       if (phase === 'onsale' && cur.indexOf('F') < 0 && cur.indexOf('H') < 0) {
         phase = 'soldout'; resetAt = now + SOLDOUT_WAIT_MS;   // every ticket is sold: count down, then open the next show
         await refreshCounts();
@@ -307,6 +328,18 @@ function createGateway(opts = {}) {
     }
     return out;
   }
+  // A companion seat is sold only with a wheelchair space of its own group (the accessible seats
+  // that touch it). Returns the companion seats in `taken` that have none.
+  function loneCompanions(taken) {
+    const out = [];
+    for (const id of taken) {
+      if (!compSet.has(id)) continue;
+      let ok = false;
+      for (const step of [-1, 1]) for (let x = id + step; accSet.has(x) && rowOf[x] === rowOf[id]; x += step) if (!compSet.has(x) && taken.has(x)) ok = true;
+      if (!ok) out.push(id);
+    }
+    return out;
+  }
   // Best block of n neighbours that MAP says are free. `spread` > 1 picks at random among the best few.
   function pickBlock(n, tiers, section, spread = 1, skip = null) {
     if (ga && (section === ga.section || (!section && tiers && tiers.length === 1 && tiers[0] === ga.tier))) {
@@ -322,7 +355,7 @@ function createGateway(opts = {}) {
         let ok = true, d = 0;
         for (let k = 0; k < n; k++) {
           const id = r.first + i + k;
-          if (cur[id] !== 'F' || accSet.has(id) || (skip && skip.has(id))) { ok = false; i += k; break; }
+          if (cur[id] !== 'F' || accSet.has(id) || (skip && skip.has(id))) { ok = false; i += k; break; }   // (kills are sold, so never free)
           d += seatDist(id);
         }
         if (!ok) continue;
@@ -389,7 +422,7 @@ function createGateway(opts = {}) {
     return new Promise((resolve, reject) => {
       let b = '';
       let over = false;
-      req.on('data', (d) => { if (over) return; b += d; if (b.length > 2048) { over = true; b = ''; reject(new Error('too large')); } });   // keep draining so the reply gets through
+      req.on('data', (d) => { if (over) return; b += d; if (b.length > 8192) { over = true; b = ''; reject(new Error('too large')); } });   // keep draining so the reply gets through
       req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch { reject(new Error('bad json')); } });
       req.on('error', reject);
     });
@@ -403,10 +436,18 @@ function createGateway(opts = {}) {
   const mine = (s) => ({
     held: [...s.held].map(([seat, expiresAt]) => ({ seat, expiresAt })),
     expired: s.expired.splice(0), round, now: Date.now(),
-    alone: loneSeats(new Set(s.held.keys())),
+    alone: loneSeats(new Set(s.held.keys())), companions: loneCompanions(new Set(s.held.keys())),
   });
-  const code = (seat, cid) => {
-    const h = crypto.createHmac('sha256', SECRET).update(`${round}:${seat}:${cid}`).digest();
+  // Tickets issued this show. Whoever presents a ticket's current code owns it; a transfer or a
+  // resale gives the seat a new code, so the old one stops working. The seat stays SOLD on the C
+  // server throughout: the ticket changes hands, the seat does not go back on sale.
+  const tix = new Map();          // seat -> {code, state: 'valid' | 'offered' | 'listed', claim, price}
+  const claims = new Map();       // transfer code -> seat
+  const resaleList = () => { const out = []; for (const [seat, t] of tix) if (t.state === 'listed') out.push([seat, t.price]); return out; };
+  const code = (seat, cid) => codeFrom(`${round}:${seat}:${cid}`);
+  const freshCode = (seat) => codeFrom(`${round}:${seat}:${crypto.randomBytes(8).toString('hex')}`);
+  const codeFrom = (text) => {
+    const h = crypto.createHmac('sha256', SECRET).update(text).digest();
     const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let out = '';
     for (let i = 0; i < 10; i++) out += A[h[i] % 32] + (i === 4 ? '-' : '');
@@ -458,7 +499,8 @@ function createGateway(opts = {}) {
         return true;
       }
 
-      if (!['me', 'hold', 'best', 'release', 'checkout'].includes(route)) { send(res, 404, { ok: false }); return true; }
+      const TICKET_ROUTES = ['tickets', 'transfer', 'cancel', 'claim', 'resell', 'buy'];
+      if (!['me', 'hold', 'best', 'release', 'checkout', ...TICKET_ROUTES].includes(route)) { send(res, 404, { ok: false }); return true; }
       const auth = String(req.headers.authorization || '');
       const s = auth.startsWith('Bearer ') ? sessions.get(auth.slice(7)) : null;
       if (!s) { send(res, 200, { ok: false, reason: 'session' }); return true; }   // unknown or forgotten visitor: the page asks for a new session
@@ -469,6 +511,57 @@ function createGateway(opts = {}) {
       if (!allow(sessBuckets, s.cid, 60, 40)) { send(res, 429, { ok: false, reason: 'slow_down' }); return true; }
       const body = await readBody(req);
 
+      if (TICKET_ROUTES.includes(route)) {
+        const no = (reason, extra) => { send(res, 200, { ok: false, reason, ...extra }); return true; };
+        if (route === 'tickets') { // what each of this visitor's tickets is now, with the barcode value for this 15-second slot
+          const list = Array.isArray(body.tickets) ? body.tickets.slice(0, 60) : [], slot = Math.floor(Date.now() / 15000);
+          send(res, 200, { ok: true, round, nextIn: 15000 - (Date.now() % 15000), tickets: list.map((q) => {
+            if (!q || !Number.isInteger(q.seat) || q.round !== round) return { seat: q && q.seat, state: 'past' };
+            const t = tix.get(q.seat);
+            if (!t || t.code !== String(q.code)) return { seat: q.seat, state: 'gone' };
+            return { seat: q.seat, state: t.state, claim: t.claim, price: t.price, rot: codeFrom(`${t.code}:${slot}`) };
+          }) });
+          return true;
+        }
+        if (route === 'claim') { // the other end of a transfer
+          const key = String(body.claim || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), seat = claims.get(key), t = seat === undefined ? null : tix.get(seat);
+          if (!t || t.state !== 'offered') return no('no_ticket');
+          claims.delete(key); t.code = freshCode(seat); t.state = 'valid'; t.claim = undefined;
+          send(res, 200, { ok: true, ticket: { seat, code: t.code, round } });
+          return true;
+        }
+        if (route === 'buy') { // a ticket someone listed for resale
+          const t = Number.isInteger(body.seat) ? tix.get(body.seat) : null;
+          if (!t || t.state !== 'listed') return no('taken');
+          const price = t.price;
+          t.code = freshCode(body.seat); t.state = 'valid'; t.price = undefined;
+          broadcast('resale', { round, resale: resaleList() });
+          send(res, 200, { ok: true, ticket: { seat: body.seat, code: t.code, round }, price });
+          return true;
+        }
+        const t = Number.isInteger(body.seat) ? tix.get(body.seat) : null;
+        if (!t || t.code !== String(body.code)) return no('no_ticket');
+        if (route === 'cancel') { // take back an offer or a listing
+          if (t.claim) claims.delete(t.claim);
+          const was = t.state; t.state = 'valid'; t.claim = undefined; t.price = undefined;
+          if (was === 'listed') broadcast('resale', { round, resale: resaleList() });
+          send(res, 200, { ok: true });
+          return true;
+        }
+        if (t.state !== 'valid') return no('busy');
+        if (route === 'transfer') {
+          const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', rb = crypto.randomBytes(8);
+          t.claim = Array.from(rb, (b) => A[b % 32]).join(''); t.state = 'offered'; claims.set(t.claim, body.seat);
+          send(res, 200, { ok: true, claim: t.claim });
+          return true;
+        }
+        const cap = Math.round(priceOf[body.seat] * 1.1);   // resell: no more than 10% over the seat's list price
+        if (!Number.isInteger(body.price) || body.price < 1 || body.price > cap) return no('cap', { cap });
+        t.state = 'listed'; t.price = body.price;
+        broadcast('resale', { round, resale: resaleList() });
+        send(res, 200, { ok: true, cap });
+        return true;
+      }
       if (route === 'hold' || route === 'best') {
         const n = route === 'hold' ? (Array.isArray(body.seats) ? body.seats.length : 0) : body.n;
         if (!Number.isInteger(n) || n < 1 || n > MAX_SEATS) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
@@ -485,6 +578,21 @@ function createGateway(opts = {}) {
         const section = body.section === undefined || body.section === null ? null : body.section;
         if (section !== null && !venue.sections.some((x) => x.id === section)) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
         const tried = new Set();
+        if (body.split === true && n > 1) { // the party agreed to sit apart: the fewest, largest blocks, kept in one section when it can be
+          const got = [], used = new Set();
+          let sec = section, left = n;
+          while (left > 0) {
+            let blk = null;
+            for (let size = Math.min(left, n - 1); size >= 1 && !blk; size--) blk = pickBlock(size, tiers, sec, 1, used) || (sec !== section ? pickBlock(size, tiers, section, 1, used) : null);
+            if (!blk) break;
+            blk.forEach((x) => { got.push(x); used.add(x); });
+            left -= blk.length;
+            if (sec === null && !(ga && blk[0] >= ga.first)) sec = rows[rowOf[blk[0]]].section;
+          }
+          if (left === 0 && await holdSeats(s, got)) { send(res, 200, { ok: true, seats: got, split: true, ...mine(s) }); return true; }
+          send(res, 200, { ok: false, reason: 'none', ...mine(s) });
+          return true;
+        }
         for (let attempt = 0; attempt < 6; attempt++) { // someone may take the block first: try the next best
           const seats = pickBlock(n, tiers, section, 1, tried);
           if (!seats) break;
@@ -508,11 +616,12 @@ function createGateway(opts = {}) {
       if (route === 'checkout') {
         const alone = loneSeats(new Set(s.held.keys()));
         if (alone.length) { send(res, 200, { ok: false, reason: 'alone', ...mine(s) }); return true; }
+        if (loneCompanions(new Set(s.held.keys())).length) { send(res, 200, { ok: false, reason: 'companion', ...mine(s) }); return true; }
         const tickets = [], lost = [];
         for (const seat of [...s.held.keys()]) {
           const r = await cmd(`CONFIRM ${seat} ${s.cid}`);
           holds.delete(seat); s.held.delete(seat);
-          if (r.startsWith('OK SOLD')) tickets.push({ seat, code: code(seat, s.cid), round });
+          if (r.startsWith('OK SOLD')) { const c = code(seat, s.cid); tix.set(seat, { code: c, state: 'valid' }); tickets.push({ seat, code: c, round }); }
           else lost.push(seat);                    // the hold timer got there first
         }
         send(res, 200, { ok: true, tickets, lost, ...mine(s) });

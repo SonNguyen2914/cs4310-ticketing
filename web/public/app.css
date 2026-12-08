@@ -212,7 +212,17 @@ main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 40px; }
 .cart-list .price { font-weight: 700; font-variant-numeric: tabular-nums; }
 .cart-list .rm { width: 30px; height: 30px; border-radius: 8px; border: 0; background: none; color: var(--muted); font-size: 15px; }
 .cart-list .rm:hover { background: var(--bg); color: var(--ink); }
-.cart-sum { display: flex; justify-content: space-between; padding: 12px 0 2px; border-top: 1px solid var(--line); font-size: 16px; }
+.cart-fee { display: flex; justify-content: space-between; padding: 3px 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cart-list + .cart-fee { border-top: 1px solid var(--line); padding-top: 10px; }
+#done-tickets .tk-row { display: none; }
+.cart-sum { display: flex; justify-content: space-between; padding: 8px 0 2px; font-size: 16px; }
+.ticket { flex-wrap: wrap; }
+.ticket.void { opacity: .55; }
+.ticket .stub small { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+.tk-row { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px 12px; border-top: 1px dashed var(--line); }
+.tk-state { font-size: 13px; font-weight: 700; margin-right: auto; }
+.tk-state code { font-size: 13px; letter-spacing: .06em; }
+.btn.sm { padding: 6px 12px; font-size: 13px; border-radius: 9px; }
 .cart-sum b { font-weight: 800; font-variant-numeric: tabular-nums; }
 .cart-warn { margin: 10px 0 0; padding: 9px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; background: color-mix(in srgb, var(--warn) 16%, var(--surface)); }
 .link-btn { border: 0; background: none; padding: 4px 0; font-size: 13px; font-weight: 700; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }

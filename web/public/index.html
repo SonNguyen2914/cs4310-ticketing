@@ -86,7 +86,7 @@
         <h1>ILLENIUM</h1>
         <p class="meta"><span>Sphere, Las Vegas</span><span>A replay of the 2026 residency sale</span></p>
       </div>
-      <div class="event-price"><span class="muted">Demo prices</span><b>$89 – $275</b></div>
+      <div class="event-price"><span class="muted">Demo prices, fees included</span><b id="price-range">$80 to $315</b></div>
     </div>
 
     <div class="banner" id="banner" role="status" hidden></div>
@@ -143,6 +143,8 @@
           </button>
           <div class="cart-body" id="cart-body">
             <ul class="cart-list" id="cart-list"></ul>
+            <div class="cart-fee"><span>Face value</span><span id="cart-face"></span></div>
+            <div class="cart-fee"><span>Fees (15% service, $4 facility)</span><span id="cart-fees"></span></div>
             <div class="cart-sum"><span>Total</span><b id="cart-total"></b></div>
             <button class="link-btn" id="release-all">Release all</button>
             <p class="fine">Free demo. No payment, nothing to type in.</p>
@@ -189,7 +191,7 @@
 
   <!-- ===== My tickets ===== -->
   <section id="view-tickets" class="view" hidden>
-    <div class="page-head"><div><h1>My tickets</h1><p class="muted">Kept in this browser only.</p></div>
+    <div class="page-head"><div><h1>My tickets</h1><p class="muted">Kept in this browser only. All sales are final: no refunds unless a show is cancelled. You can transfer a ticket, or resell it for up to 10% over its list price.</p></div>
       <button class="btn" id="clear-tickets" hidden>Clear tickets</button></div>
     <div class="tickets" id="tickets"></div>
   </section>

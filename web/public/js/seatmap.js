@@ -32,6 +32,9 @@ export class SeatMap {
       }
     }));
     for (const id of venue.acc) this.acc[id] = 1;
+    this.comp = new Uint8Array(n); for (const id of venue.comp || []) this.comp[id] = 1;   // companion seats
+    this.kill = new Uint8Array(n); for (const id of venue.kill || []) this.kill[id] = 1;   // never sold
+    this.resale = new Map();               // seat -> asking price, for tickets listed for resale
     this.state = new Uint8Array(n);        // sale: 0 free, 1 held, 2 sold. rush: 0 unsold, 1 sold, 2 held twice, 3 sold twice
     this.shown = null;                     // rush: seats revealed so far (null = all)
     this.mine = new Set(); this.pending = new Set();
@@ -51,8 +54,12 @@ export class SeatMap {
 
   /* ---------- data ---------- */
   info(id) {
-    const s = this.v.sections[this.secOf[id]], t = this.v.tiers[s.tier];
-    return { id, section: s.id, sectionName: s.name, level: s.level, ga: !!s.ga, row: this.rows[this.rowOf[id]].label, num: this.numOf[id], tier: s.tier, price: t.price, acc: !!this.acc[id] };
+    const s = this.v.sections[this.secOf[id]], t = this.v.tiers[s.tier], row = this.rows[this.rowOf[id]], base = row.p || t.price;
+    return {
+      id, section: s.id, sectionName: s.name, level: s.level, ga: !!s.ga, row: row.label, num: this.numOf[id], tier: s.tier,
+      base, price: this.o.price ? this.o.price(base, this.secOf[id]) : base,   // list price of the row; what it costs right now
+      acc: !!this.acc[id], comp: !!this.comp[id], kill: !!this.kill[id], lv: !!row.lv,
+    };
   }
   setStates(str) { // 'F' | 'H' | 'S' per seat
     for (let i = 0; i < this.n; i++) this.state[i] = str.charCodeAt(i) === 70 ? 0 : str.charCodeAt(i) === 72 ? 1 : 2;
@@ -280,15 +287,15 @@ export class SeatMap {
       g.stroke();
       return;
     }
-    const byTier = this.v.tiers.map(() => []), dim = this.v.tiers.map(() => []), off = [], mine = [], pend = [], accFree = [], accOff = [];
+    const byTier = this.v.tiers.map(() => []), dim = this.v.tiers.map(() => []), off = [], mine = [], pend = [], accFree = [], accOff = [], compFree = [], res = [];
     for (const i of vis) {
       if (this.mine.has(i)) mine.push(i);
       else if (this.pending.has(i)) pend.push(i);
-      else if (this.state[i] !== 0) (this.acc[i] ? accOff : off).push(i);
+      else if (this.state[i] !== 0) (this.resale.has(i) ? res : this.acc[i] ? accOff : off).push(i);
       else {
         const t = this.v.sections[this.secOf[i]].tier, lit = (!this.tiersOn || this.tiersOn.has(t)) && (!this.accOnly || this.acc[i]);
         (lit ? byTier : dim)[t].push(i);
-        if (this.acc[i] && lit) accFree.push(i);
+        if (this.acc[i] && lit) (this.comp[i] ? compFree : accFree).push(i);
       }
     }
     g.fillStyle = c.off; g.beginPath(); for (const i of off) dot(i, Math.max(0.6, rp * 0.38)); g.fill();
@@ -304,6 +311,17 @@ export class SeatMap {
     };
     byTier.forEach((list, t) => { g.fillStyle = c.tiers[t]; seats(list); });
     g.globalAlpha = 0.22; dim.forEach((list, t) => { g.fillStyle = c.tiers[t]; seats(list); }); g.globalAlpha = 1;
+    for (const i of res) { // a ticket someone is reselling: a ring in its price colour
+      const sx = X(this.x[i]), sy = Y(this.y[i]), r = Math.max(2.2, rp);
+      g.fillStyle = c.tiers[this.v.sections[this.secOf[i]].tier]; g.beginPath(); g.arc(sx, sy, r, 0, 6.2832); g.fill();
+      g.fillStyle = c.bg; g.beginPath(); g.arc(sx, sy, r * 0.5, 0, 6.2832); g.fill();
+    }
+    if (rp >= 4.5 && compFree.length) { // a plus inside each free companion seat
+      const h = rp * 0.5;
+      g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, rp * 0.2); g.lineCap = 'round'; g.beginPath();
+      for (const i of compFree) { const sx = X(this.x[i]), sy = Y(this.y[i]); g.moveTo(sx - h, sy); g.lineTo(sx + h, sy); g.moveTo(sx, sy - h); g.lineTo(sx, sy + h); }
+      g.stroke();
+    }
     if (rp >= 4.5) { // the wheelchair symbol inside each free accessible square
       const h = rp * 0.8;
       g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = h * 0.14; g.lineCap = 'round'; g.lineJoin = 'round';

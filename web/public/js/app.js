@@ -16,9 +16,19 @@ let token = store.get('gf-token', null);
 let tickets = store.get('gf-tickets-sphere', []);
 const mine = new Map();           // seat -> expiresAt (server clock)
 const pending = new Set();
-let alone = [];                   // seats this order would leave on their own (from the server)
+let alone = [], loneComp = [];    // seats this order would leave on their own; companion seats with no wheelchair space (from the server)
 let skew = 0, round = 0, phase = 'starting', resetAt = 0, online = false, maxSeats = 8;
 let qty = 2, tiersOn = null, accOn = false;
+const five = (v) => Math.round(v / 5) * 5;
+const demand = (si) => { // prices move with demand: a section costs more as it sells through
+  if (!map) return 1;
+  const sold = 1 - map.avail[si] / map.total[si];
+  return sold >= 0.9 ? 1.25 : sold >= 0.75 ? 1.1 : 1;
+};
+const fees = (p) => { const face = Math.max(1, Math.round((p - 4) / 1.15)); return { face, fee: p - face }; };   // all-in price = face value + 15% service fee + $4 facility fee
+let locked = store.get('gf-locked', {});     // seat -> the price it had when you put it on hold
+const priceFor = (id) => (locked[id] !== undefined ? locked[id] : map.info(id).price);
+const seatNote = (i) => (i.ga ? 'No assigned spot' : i.comp ? 'Companion seat' : i.acc ? 'Wheelchair space' : i.lv ? 'Limited view' : venue.tiers[i.tier].name);
 
 /* ---------- small UI helpers ---------- */
 function toast(msg) {
@@ -63,7 +73,9 @@ function fail(j) {
 function applyMine(j) {
   if (!Array.isArray(j.held)) return;
   mine.clear(); for (const h of j.held) mine.set(h.seat, h.expiresAt);
-  alone = Array.isArray(j.alone) ? j.alone : [];
+  alone = Array.isArray(j.alone) ? j.alone : []; loneComp = Array.isArray(j.companions) ? j.companions : [];
+  const keep = {}; for (const id of mine.keys()) keep[id] = locked[id] !== undefined ? locked[id] : map.info(id).price;   // a held seat keeps the price it had
+  locked = keep; store.set('gf-locked', locked);
   if (j.now) skew = j.now - Date.now();
   if (j.expired && j.expired.length) toast(j.expired.length === 1 ? 'Your hold ran out. That seat is back on sale.' : `Your hold ran out. ${j.expired.length} seats are back on sale.`);
   map.mine = new Set(mine.keys()); map.draw(); renderCart();
@@ -86,6 +98,7 @@ function onSnap(d) {
   const newRound = round && d.round !== round;
   round = d.round; phase = d.phase; resetAt = d.resetAt || 0;
   if (d.now) skew = d.now - Date.now();
+  if (d.resale) map.resale = new Map(d.resale);
   if (d.map) { map.setStates(d.map); $('#map-skel').hidden = true; listSoon(); }
   setOnline(true); banner();
   if (newRound) { toast('A new show is on sale.'); refreshMe(); }
@@ -130,6 +143,8 @@ function connect() {
   es.addEventListener('snap', (e) => { errors = 0; onSnap(JSON.parse(e.data)); });
   es.addEventListener('diff', (e) => onDiff(JSON.parse(e.data)));
   es.addEventListener('round', (e) => onSnap(JSON.parse(e.data)));
+  es.addEventListener('resale', (e) => { const d = JSON.parse(e.data); if (d.round === round) { map.resale = new Map(d.resale); map.draw(); } });
+  es.addEventListener('release', (e) => { const d = JSON.parse(e.data); toast(`Production release: ${d.n} more seats in Sec ${d.section}`); });
   es.onerror = () => {
     if (++errors < 3 || poll) return;
     es.close();                                   // no stream through this network: poll instead
@@ -142,8 +157,20 @@ function connect() {
 }
 
 /* ---------- holding and buying ---------- */
+let resaleArm = { id: -1, at: 0 };
+async function buyResale(id) { // a ticket another buyer listed: first tap shows the price, the second buys it
+  const info = map.info(id), price = map.resale.get(id);
+  if (resaleArm.id !== id || Date.now() - resaleArm.at > 7000) { resaleArm = { id, at: Date.now() }; toast(`Resale ticket · ${shortSeat(info)} · $${price}. Tap it again to buy.`); return; }
+  resaleArm = { id: -1, at: 0 };
+  const j = await live('buy', { seat: id });
+  if (!j.ok) { toast('Someone else just bought that resale ticket.'); return; }
+  const t = { ...info, price: j.price, code: j.ticket.code, round: j.ticket.round, at: Date.now(), state: 'valid' };
+  tickets = [t, ...tickets].slice(0, 60); store.set('gf-tickets-sphere', tickets); renderTickets();
+  toast(`Bought: ${shortSeat(info)} · $${j.price}. It is in My tickets.`);
+}
 async function onSeat(id, how) {
   const info = map.info(id);
+  if (map.resale.has(id) && !mine.has(id)) return buyResale(id);
   if (mine.has(id)) {
     mine.delete(id); map.mine = new Set(mine.keys()); map.draw(); renderCart();
     applyMine(await live('release', { seats: [id] }));
@@ -159,7 +186,7 @@ async function onSeat(id, how) {
   pending.delete(id);
   if (j.ok) {
     applyMine(j);
-    if (how !== 'mouse') toast(`${shortSeat(info)} · $${info.price} held`);
+    if (how !== 'mouse') toast(`${shortSeat(info)} · $${priceFor(id)} held`);
     say(`${longSeat(info)}, held for you`);
   } else if (j.reason === 'taken') { map.setState(id, 'H'); applyMine(j); map.draw(); toast('Just missed it. Someone else got that seat.'); } else { map.draw(); fail(j); }
 }
@@ -188,18 +215,25 @@ async function bestAccessible(section, btn) { // nearest-priced run of free whee
     showMap(); map.zoomToSeats(pick); toast(`${plural(pick.length, 'accessible space', 'accessible spaces')} held: Sec ${i.section}, Row ${i.row}`);
   } else if (j.reason === 'taken') { applyMine(j); toast('Just missed them. Try again.'); } else fail(j);
 }
+let splitTimer = 0;
 async function best(section, btn = $('#best')) {
+  const split = btn.dataset.split === '1';
+  if (btn.dataset.split) { clearTimeout(splitTimer); delete btn.dataset.split; btn.textContent = btn.dataset.label; }
   if (!online || phase !== 'onsale') { toast(online && phase === 'soldout' ? 'This show is sold out.' : 'The box office is not selling right now.'); return; }
   if (accOn && section !== 'GA') return bestAccessible(section, btn);
   busy(btn, true);
-  const j = await live('best', { n: qty, tiers: tiersOn ? [...tiersOn] : undefined, section });
+  const j = await live('best', { n: qty, tiers: tiersOn ? [...tiersOn] : undefined, section, split: split || undefined });
   busy(btn, false);
   if (j.ok) {
     applyMine(j);
     const i = map.info(j.seats[0]);
     if (i.ga) toast(`${plural(j.seats.length, 'GA Floor ticket', 'GA Floor tickets')} held`);
-    else { showMap(); map.zoomToSeats(j.seats); toast(`${plural(j.seats.length, 'seat', 'seats')} held: Sec ${i.section}, Row ${i.row}`); }
-  } else if (j.reason === 'none') toast(section === 'GA' ? 'The floor is sold out.' : qty > 1 ? `No ${qty} seats together there. Try fewer, or another price.` : 'Nothing left there. Try another price.');
+    else { showMap(); map.zoomToSeats(j.seats); toast(j.split ? `${j.seats.length} seats held, not all together: ${[...new Set(j.seats.map((x) => { const q = map.info(x); return `Sec ${q.section} Row ${q.row}`; }))].join(', ')}` : `${plural(j.seats.length, 'seat', 'seats')} held: Sec ${i.section}, Row ${i.row}`); }
+  } else if (j.reason === 'none' && qty > 1 && section !== 'GA' && !split) { // never split a party without asking
+    btn.dataset.label = btn.textContent; btn.dataset.split = '1'; btn.textContent = 'Sit apart?';
+    splitTimer = setTimeout(() => { if (btn.dataset.split) { delete btn.dataset.split; btn.textContent = btn.dataset.label; } }, 7000);
+    toast(`No ${qty} seats together there. Tap "Sit apart?" to split your party, or try fewer.`);
+  } else if (j.reason === 'none') toast(section === 'GA' ? 'The floor is sold out.' : qty > 1 ? `Not even apart: fewer than ${qty} seats are left there.` : 'Nothing left there. Try another price.');
   else fail(j);
 }
 async function releaseAll() {
@@ -219,8 +253,9 @@ async function checkout() {
     toast(alone.length === 1 ? `That would leave ${shortSeat(map.info(alone[0]))} on its own. Add it, or move over by one.` : `That would leave ${alone.length} single seats on their own. Add them, or move over by one.`);
     return;
   }
+  if (!j.ok && j.reason === 'companion') { applyMine(j); toast('A companion seat is sold with the wheelchair space beside it.'); return; }
   if (!j.ok) return fail(j);
-  const got = (j.tickets || []).map((t) => ({ ...map.info(t.seat), code: t.code, round: t.round, at: Date.now() }));
+  const got = (j.tickets || []).map((t) => ({ ...map.info(t.seat), price: priceFor(t.seat), code: t.code, round: t.round, at: Date.now(), state: 'valid' }));
   applyMine(j);
   if (!got.length) { toast('Your hold ran out before checkout. Those seats are back on sale.'); return; }
   tickets = [...got, ...tickets].slice(0, 60); store.set('gf-tickets-sphere', tickets); renderTickets();
@@ -238,15 +273,18 @@ function renderCart() {
   if (!has) { $('#cart').classList.remove('open'); return; }
   let total = 0;
   $('#cart-list').innerHTML = ids.map((id) => {
-    const i = map.info(id); total += i.price;
-    return `<li><div class="where"><b>${esc(shortSeat(i))}</b><small>${i.ga ? 'No assigned spot' : esc(venue.tiers[i.tier].name)}${i.acc ? ' · Accessible' : ''}</small></div>
-      <span class="price">$${i.price}</span><button class="rm" data-rm="${id}" aria-label="Remove ${esc(longSeat(i))}">✕</button></li>`;
+    const i = map.info(id), pr = priceFor(id); total += pr;
+    return `<li><div class="where"><b>${esc(shortSeat(i))}</b><small>${esc(seatNote(i))}</small></div>
+      <span class="price">$${pr}</span><button class="rm" data-rm="${id}" aria-label="Remove ${esc(longSeat(i))}">✕</button></li>`;
   }).join('');
   $('#cart-count').textContent = plural(ids.length, 'ticket', 'tickets');
   const w = $('#cart-warn');
-  w.hidden = !alone.length;
+  w.hidden = !alone.length && !loneComp.length;
+  if (loneComp.length && !alone.length) w.textContent = 'A companion seat is sold with the wheelchair space beside it. Add that space, or remove the companion seat.';
   if (alone.length) w.textContent = `This leaves ${alone.map((id) => { const i = map.info(id); return `Row ${i.row} seat ${i.num}`; }).join(', ')} on ${alone.length === 1 ? 'its' : 'their'} own. Add ${alone.length === 1 ? 'it' : 'them'}, or move over by one, before you check out.`;
   $('#cart-total').textContent = $('#cart-total-top').textContent = '$' + num(total);
+  let face = 0; for (const id of ids) face += fees(priceFor(id)).face;
+  $('#cart-face').textContent = '$' + num(face); $('#cart-fees').textContent = '$' + num(total - face);
   tickTimer();
 }
 let askedAtZero = 0;
@@ -266,15 +304,55 @@ function bars(code) { // decorative stripes derived from the code
   for (const ch of code.replace('-', '')) { const w = 2 + (ch.charCodeAt(0) % 4), gap = 1 + (ch.charCodeAt(0) % 3); stops.push(`var(--ink) ${x}% ${x + w}%`, `transparent ${x + w}% ${x + w + gap}%`); x += w + gap; }
   return `linear-gradient(90deg, ${stops.join(', ')}, transparent ${x}%)`;
 }
-const ticketCard = (t) => `<article class="ticket" aria-label="Demo ticket: ${esc(t.ga ? 'GA Floor, standing' : `${t.sectionName}, row ${t.row}, seat ${t.num}`)}">
+const STATE = { offered: 'Transfer waiting', listed: 'Listed for resale', gone: 'No longer yours', past: 'Past show' };
+function ticketActions(t) {
+  if (t.state === 'past' || t.state === 'gone') return `<div class="tk-row"><span class="tk-state">${t.state === 'gone' ? (t.was === 'listed' ? 'Resold' : t.was === 'offered' ? 'Transferred' : STATE.gone) : STATE.past}</span></div>`;
+  if (t.state === 'offered') return `<div class="tk-row"><span class="tk-state">Transfer code <code>${esc(t.claim || '')}</code></span><button class="btn sm" data-act="copy" data-seat="${t.id}">Copy link</button><button class="btn sm" data-act="cancel" data-seat="${t.id}">Cancel</button></div>`;
+  if (t.state === 'listed') return `<div class="tk-row"><span class="tk-state">Listed for resale at $${t.ask}</span><button class="btn sm" data-act="cancel" data-seat="${t.id}">Take it back</button></div>`;
+  if (t.state === 'valid') return `<div class="tk-row"><button class="btn sm" data-act="transfer" data-seat="${t.id}">Transfer</button><button class="btn sm" data-act="resell" data-seat="${t.id}">Resell for $${t.price}</button></div>`;
+  return '';
+}
+const ticketCard = (t) => `<article class="ticket${t.state === 'past' || t.state === 'gone' ? ' void' : ''}" aria-label="Demo ticket: ${esc(t.ga ? 'GA Floor, standing' : `${t.sectionName}, row ${t.row}, seat ${t.num}`)}">
   <div class="main"><b>${EVENT.artist}</b><small>${EVENT.tour}</small><small>${EVENT.where} · demo ticket</small>
     <div class="seatline">${t.ga ? '<div>Floor<strong>GA</strong></div><div>Spot<strong>Standing</strong></div>' : `<div>Sec<strong>${esc(t.section)}</strong></div><div>Row<strong>${esc(t.row)}</strong></div><div>Seat<strong>${t.num}</strong></div>`}<div>Price<strong>$${t.price}</strong></div></div></div>
-  <div class="stub"><div class="bars" aria-hidden="true" style="background:${bars(t.code)}"></div><code>${esc(t.code)}</code></div></article>`;
+  <div class="stub"><div class="bars" aria-hidden="true" style="background:${bars(t.rot || t.code)}"></div><code>${esc(t.rot || t.code)}</code>${t.rot ? '<small>changes every 15 s</small>' : ''}</div>${ticketActions(t)}</article>`;
 function renderTickets() {
   $('#tickets').innerHTML = tickets.length ? tickets.map(ticketCard).join('')
     : '<div class="empty"><b>No tickets yet</b>Pick seats on the event page and they will show up here.</div>';
   const c = $('#tix-count'); c.hidden = !tickets.length; c.textContent = tickets.length;
   $('#clear-tickets').hidden = !tickets.length; armClear(false);
+}
+// Ask the box office what each ticket is now: still yours, waiting on a transfer, listed, gone, or from a past show.
+// The reply carries the barcode value for this 15-second slot, so a screenshot goes stale.
+let syncTimer = 0;
+async function syncTickets() {
+  clearTimeout(syncTimer);
+  if ($('#view-tickets').hidden || !tickets.length) return;
+  const j = await live('tickets', { tickets: tickets.map((t) => ({ seat: t.id, code: t.code, round: t.round })) });
+  if (j.ok) {
+    j.tickets.forEach((q, k) => { const t = tickets[k]; if (!t || t.id !== q.seat) return; if (q.state === 'gone' && t.state !== 'gone') t.was = t.state; t.state = q.state; t.rot = q.rot; t.claim = q.claim; t.ask = q.price; });
+    store.set('gf-tickets-sphere', tickets); renderTickets();
+  }
+  syncTimer = setTimeout(syncTickets, j.ok ? Math.min(15000, (j.nextIn || 15000) + 300) : 15000);
+}
+async function ticketAct(act, seat) {
+  const t = tickets.find((x) => x.id === seat && x.state !== 'gone' && x.state !== 'past');
+  if (!t) return;
+  const link = () => `${location.origin}${location.pathname}#/claim/${t.claim}`;
+  if (act === 'copy') { try { await navigator.clipboard.writeText(link()); toast('Transfer link copied. Whoever opens it gets the ticket.'); } catch { toast(link()); } return; }
+  let j = await live(act, { seat: t.id, code: t.code, price: act === 'resell' ? t.price : undefined });
+  if (act === 'resell' && j.reason === 'cap') { j = await live('resell', { seat: t.id, code: t.code, price: j.cap }); if (j.ok) toast(`Listed at $${j.cap}: resale is capped at 10% over the list price.`); }
+  else if (j.ok && act === 'resell') toast('Listed for resale. It shows on the map as a ring until someone buys it.');
+  else if (j.ok && act === 'transfer') toast('Transfer ready. Send the link or the code; your ticket stays valid until it is claimed.');
+  else if (!j.ok) toast(j.reason === 'no_ticket' ? 'That ticket is no longer yours.' : 'Could not do that just now.');
+  syncTickets();
+}
+async function claimTicket(codeText) {
+  const j = await live('claim', { claim: codeText });
+  if (!j.ok) { toast('That transfer code is not valid any more.'); return; }
+  const t = { ...map.info(j.ticket.seat), code: j.ticket.code, round: j.ticket.round, at: Date.now(), state: 'valid' };
+  tickets = [t, ...tickets].slice(0, 60); store.set('gf-tickets-sphere', tickets); renderTickets();
+  toast(`Ticket received: ${shortSeat(t)}.`);
 }
 let clearTimer = 0;
 function armClear(on) {
@@ -294,11 +372,24 @@ function clearTickets() {
 /* ---------- list view ---------- */
 let listTimer = 0;
 const listSoon = () => { if (!listTimer) listTimer = setTimeout(() => { listTimer = 0; renderPrices(); if (!$('#listbox').hidden) renderList(); }, 400); };
-function renderPrices() { // the card beside the map: what is left at each price
-  const left = venue.tiers.map(() => 0);
-  venue.sections.forEach((s, si) => { left[s.tier] += map.avail[si]; });
-  $('#price-rows').innerHTML = venue.tiers.map((t, i) => `<li class="${left[i] ? '' : 'gone'}"><i style="--c: var(--t${i})"></i><span><b>$${t.price}</b>${esc(t.name)}</span><em>${left[i] ? num(left[i]) + ' left' : 'Sold out'}</em></li>`).join('');
+let secBase = null;
+function secPrice(si) { // cheapest and dearest seat in a section right now
+  if (!secBase) secBase = venue.sections.map((s) => { const ps = s.rows.map((r) => r.p || venue.tiers[s.tier].price); return [Math.min(...ps), Math.max(...ps)]; });
+  const m = demand(si);
+  return [five(secBase[si][0] * m), five(secBase[si][1] * m)];
+}
+function renderPrices() { // the card beside the map, the price chips and the headline range: what is left, and what it costs right now
+  const left = venue.tiers.map(() => 0), lo = venue.tiers.map(() => 1e9), hi = venue.tiers.map(() => 0);
+  venue.sections.forEach((s, si) => {
+    left[s.tier] += map.avail[si];
+    const [a, b] = secPrice(si);
+    if (map.avail[si] || !left[s.tier]) { lo[s.tier] = Math.min(lo[s.tier], a); hi[s.tier] = Math.max(hi[s.tier], b); }
+  });
+  const range = (i) => (lo[i] === hi[i] ? '$' + lo[i] : `$${lo[i]} to $${hi[i]}`);
+  $('#price-rows').innerHTML = venue.tiers.map((t, i) => `<li class="${left[i] ? '' : 'gone'}"><i style="--c: var(--t${i})"></i><span><b>${range(i)}</b>${esc(t.name)}</span><em>${left[i] ? num(left[i]) + ' left' : 'Sold out'}</em></li>`).join('');
   $('#price-card').hidden = false;
+  $$('#tiers .chip[data-tier]').forEach((c) => { const i = Number(c.dataset.tier), label = `$${lo[i]}${hi[i] > lo[i] ? '+' : ''}`; if (c.lastChild.nodeValue !== label) c.lastChild.nodeValue = label; });
+  $('#price-range').textContent = `$${Math.min(...lo)} to $${Math.max(...hi)}`;
 }
 function renderList() {
   const rows = venue.sections.map((s, si) => ({ s, si, left: map.avail[si] }))
@@ -311,8 +402,8 @@ function renderList() {
       || '<div class="empty"><b>No accessible spaces left</b>They are all taken for this show.</div>';
     return;
   }
-  $('#listbox').innerHTML = rows.map(({ s, left }) => `<div class="sec-row${left < qty ? ' gone' : ''}">
-    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : esc(s.level)} · $${venue.tiers[s.tier].price}${left >= qty ? `<span class="left-sm"> · ${num(left)} left</span>` : ''}</small></div>
+  $('#listbox').innerHTML = rows.map(({ s, si, left }) => `<div class="sec-row${left < qty ? ' gone' : ''}">
+    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : esc(s.level)} · ${(([a, b]) => (a === b ? '$' + a : `$${a} to $${b}`))(secPrice(si))}${demand(si) > 1 && left ? ' · In demand' : ''}${left >= qty ? `<span class="left-sm"> · ${num(left)} left</span>` : ''}</small></div>
     <span class="left">${left >= qty ? num(left) + ' left' : ''}</span>
     <button class="btn" data-sec="${esc(s.id)}" ${left < qty ? 'disabled' : ''} aria-label="Hold the best ${qty} in ${esc(s.name)}, $${venue.tiers[s.tier].price} each">${!left ? 'Sold out' : left < qty ? `Only ${left} left` : 'Hold ' + qty}</button></div>`).join('')
     || '<div class="empty"><b>No sections at that price</b>Turn a price back on above.</div>';
@@ -444,11 +535,14 @@ function setupEng() {
 
 /* ---------- routing, theme ---------- */
 function route() {
+  const claim = /^#\/claim\/([A-Za-z0-9-]{6,12})$/.exec(location.hash);
+  if (claim) { history.replaceState(null, '', '#/tickets'); if (map) claimTicket(claim[1]); }
   const name = { '#/rush': 'rush', '#/tickets': 'tickets' }[location.hash] || 'event';
   for (const v of ['event', 'rush', 'tickets']) $('#view-' + v).hidden = v !== name;
   $$('.nav a').forEach((a) => (a.dataset.nav === name ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.title = { event: 'ILLENIUM · ODYSSEY at Sphere · RaceTix demo', rush: 'On-sale rush · RaceTix demo', tickets: 'My tickets · RaceTix demo' }[name];
   if (name === 'rush' && venue) setupRush();
+  if (name === 'tickets') syncTickets();
   for (const d of ['#done', '#eng']) if ($(d).open) $(d).close();
   window.scrollTo(0, 0);
 }
@@ -465,12 +559,15 @@ function tip(h, x, y) {
   if (!h) { t.hidden = true; return; }
   if (h.seat !== undefined) {
     const i = map.info(h.seat);
-    const note = mine.has(h.seat) ? 'Yours. Click to let it go.' : map.state[h.seat] !== 0 ? 'Taken' : i.acc ? 'Wheelchair accessible space' : '';
-    t.innerHTML = `${esc(shortSeat(i))} · $${i.price}${note ? `<small>${note}</small>` : ''}`;
+    const rs = map.resale.get(h.seat);
+    const note = mine.has(h.seat) ? 'Yours. Click to let it go.' : rs !== undefined ? 'Resale ticket. Click twice to buy.' : i.kill ? 'Not for sale: held by the production' : map.state[h.seat] !== 0 ? 'Taken'
+      : i.comp ? 'Companion seat: sold with the wheelchair space beside it' : i.acc ? 'Wheelchair accessible space' : i.lv ? 'Limited view: under the overhang' : i.price > i.base ? 'In demand' : '';
+    t.innerHTML = `${esc(shortSeat(i))} · $${rs !== undefined ? rs : priceFor(h.seat)}${note ? `<small>${note}</small>` : ''}`;
   } else {
     const s = venue.sections[h.section];
     const left = accOn && !s.ga ? map.accAvail[h.section] : map.avail[h.section];
-    t.innerHTML = `${esc(s.name)} · $${venue.tiers[s.tier].price}<small>${!left ? (accOn && !s.ga ? 'No accessible spaces left' : 'Sold out') : s.ga ? `Standing · ${num(left)} left · click to hold ${qty}` : accOn ? plural(left, 'accessible space', 'accessible spaces') + ' left' : num(left) + ' available'}</small>`;
+    const [lo, hi] = secPrice(h.section);
+    t.innerHTML = `${esc(s.name)} · ${lo === hi ? '$' + lo : `$${lo} to $${hi}`}${demand(h.section) > 1 ? ' · In demand' : ''}<small>${!left ? (accOn && !s.ga ? 'No accessible spaces left' : 'Sold out') : s.ga ? `Standing · ${num(left)} left · click to hold ${qty}` : accOn ? plural(left, 'accessible space', 'accessible spaces') + ' left' : num(left) + ' available'}</small>`;
   }
   t.hidden = false;
   const half = t.offsetWidth / 2 + 8, below = y - t.offsetHeight - 22 < 0;      // keep it inside the window
@@ -489,10 +586,10 @@ async function start() {
   $('#theme').addEventListener('click', toggleTheme);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (map) map.readTheme(); if (rushMap) rushMap.readTheme(); });
   renderTickets();
-  try { venue = await (await fetch('venue.json?v=8')).json(); } catch { $('#banner').hidden = false; $('#banner').textContent = 'The venue map did not load. Reload to try again.'; return; }
+  try { venue = await (await fetch('venue.json?v=9')).json(); } catch { $('#banner').hidden = false; $('#banner').textContent = 'The venue map did not load. Reload to try again.'; return; }
   await (document.fonts && document.fonts.ready);
   map = new SeatMap($('#map'), venue, {
-    inset: [44, 50], onSeat, onHover: tip, onGa: () => best('GA'),
+    inset: [44, 50], price: (base, si) => five(base * demand(si)), onSeat, onHover: tip, onGa: () => best('GA'),
     onFocusSeat: (id) => { const i = map.info(id); say(`${longSeat(i)}, ${mine.has(id) ? 'held for you' : map.state[id] ? 'taken' : 'available'}${i.acc ? ', accessible' : ''}`); },
   });
   route();
@@ -534,6 +631,7 @@ async function start() {
   $('#checkout').addEventListener('click', checkout);
   $('#release-all').addEventListener('click', releaseAll);
   $('#clear-tickets').addEventListener('click', clearTickets);
+  $('#tickets').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) ticketAct(b.dataset.act, Number(b.dataset.seat)); });
   $('#done-close').addEventListener('click', () => $('#done').close());
   $('#done').addEventListener('click', (e) => { if (e.target === $('#done')) $('#done').close(); });
   $('#rush-build').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) $$('#rush-build button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });

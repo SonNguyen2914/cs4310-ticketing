@@ -25,7 +25,11 @@
 //                  g = [r, a0, da]         arc row: seat i at angle a0 + i*da,
 //                                          x = cx - r*cos(a), y = cy + r*sin(a)
 //                  g = [x0, y0, dx, dy]    straight row: seat i at (x0 + i*dx, y0 + i*dy)
-//   acc[]          ids of accessible seats
+//   acc[]          ids of accessible seats: wheelchair spaces and the companion seats beside them
+//   comp[]         the companion seats among them (sold only together with a wheelchair space)
+//   kill[]         seats never sold: sightline kills behind the mix position, a camera position
+//   rows[].p       all-in price of a seat in that row (front rows cost more, the back less)
+//   rows[].lv      1 = limited view (the last rows of the 100 Level sit under the overhang)
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -98,7 +102,8 @@ const CX = Math.ceil(R_OUT + 20), CY = Math.ceil(0.3 * R0 + 40);   // the floor 
 const r1 = (v) => Math.round(v * 10) / 10, r5 = (v) => Math.round(v * 1e5) / 1e5;
 const at = (r, a) => [r1(CX - r * Math.cos(a)), r1(CY + r * Math.sin(a))];
 
-const sections = [], acc = [];
+const sections = [], acc = [], comp = [], kill = [];
+const five = (v) => Math.round(v / 5) * 5;
 let nextId = 0;
 for (const L of LEVELS) {
   const span = (Math.PI + 2 * EXTRA) / L.sections;
@@ -107,12 +112,22 @@ for (const L of LEVELS) {
     const mine = rows.filter((x) => x.L === L && x.k === k);
     const srows = mine.map((x) => {
       const row = { label: String(L.firstRow + x.i), first: nextId, count: x.n, g: [r1(x.r), r5(x.a0), r5(x.da)] };
+      const frac = x.i / (L.rows - 1), lv = L.base === 100 && frac > 0.7;          // price band by how far back the row is
+      row.p = five(TIERS[tierOf(L, k + 1)].price * (lv ? 0.75 : frac < 0.34 ? 1.15 : frac < 0.67 ? 1 : 0.9));
+      if (lv) row.lv = 1;
       nextId += x.n;
       return row;
     });
     if (['102', '104', '107', '109', '203', '206', '209', '302', '304', '306', '308', '310', '403', '406', '409'].includes(id)) { // wheelchair and companion spaces at the top of these sections, on every level
       const t = srows[srows.length - 1];
-      for (let i = 0; i < 4; i++) acc.push(t.first + i, t.first + t.count - 1 - i);
+      for (let i = 0; i < 4; i++) {
+        acc.push(t.first + i, t.first + t.count - 1 - i);
+        if (i % 2) comp.push(t.first + i, t.first + t.count - 1 - i);   // wheelchair, companion, wheelchair, companion from each aisle
+      }
+    }
+    if (id === '105') { for (const r of srows.slice(0, 2)) for (let i = 1; i <= 3; i++) kill.push(r.first + r.count - i); }   // behind the mix position
+    if (id === '106') { for (const r of srows.slice(0, 2)) for (let i = 0; i < 3; i++) kill.push(r.first + i); }
+    if (id === '206') { const r = srows[0], m = Math.floor(r.count / 2) - 2; for (let i = 0; i < 4; i++) kill.push(r.first + m + i);   // camera position
     }
     const b0 = -EXTRA + k * span, b1 = b0 + span, g = AISLE / 2 - 2.5;
     const edge = (r) => Array.from({ length: 9 }, (_, j) => at(r, b0 + g / r + ((span - (2 * g) / r) * j) / 8));
@@ -163,10 +178,10 @@ for (let i = grid.length - 1; over > 0; i = i > 0 ? i - 1 : grid.length - 1) { /
 }
 sections.push({
   id: 'GA', name: 'GA Floor', level: 'Floor', tier: 2, ga: true, poly: floorPoly, lx: CX, ly: r1(CY + FR * 0.42),
-  rows: grid.filter((x) => x.n > 0).map((x) => { const row = { label: 'GA', first: nextId, count: x.n, g: [r1(x.x0), r1(x.y), r1(gp), 0] }; nextId += x.n; return row; }),
+  rows: grid.filter((x) => x.n > 0).map((x) => { const row = { label: 'GA', first: nextId, count: x.n, g: [r1(x.x0), r1(x.y), r1(gp), 0], p: TIERS[2].price }; nextId += x.n; return row; }),
 });
 if (nextId !== SEATS + GA) throw new Error('ticket ids ' + nextId);
-acc.sort((a, b) => a - b);
+acc.sort((a, b) => a - b); comp.sort((a, b) => a - b); kill.sort((a, b) => a - b);
 
 // outline of the building: the bowl, closed by the screen wall behind the stage
 const RS = R_OUT + 10, ye = CY - RS * Math.sin(EXTRA), ax = RS * Math.cos(EXTRA), shell = [];
@@ -176,7 +191,7 @@ for (let j = 1; j < 24; j++) { const t = (Math.PI * j) / 24; shell.push([r1(CX +
 const venue = {
   name: 'Sphere', city: 'Las Vegas', w: 2 * CX, h: Math.ceil(CY + R_OUT + 24), cx: CX, cy: CY,
   seatR: r1(P * 0.3), seats: SEATS, total: SEATS + GA,
-  stage, mix, shell, tiers: TIERS, sections, acc,
+  stage, mix, shell, tiers: TIERS, sections, acc, comp, kill,
 };
 const out = path.join(__dirname, '..', 'public', 'venue.json');
 fs.writeFileSync(out, JSON.stringify(venue));
