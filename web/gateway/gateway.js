@@ -6,19 +6,26 @@
 // Every seat state a visitor sees comes from the C server: holds are RESERVE
 // (one seat) or GROUP (several, all or nothing), buying is CONFIRM, letting go
 // is CANCEL, the map is MAP, and holds run out when the server's own hold
-// timer frees them. The gateway only keeps who-holds-what bookkeeping, limits,
-// and the bot buyers that keep the sale moving (they use the same commands).
+// timer frees them. On top of that the gateway keeps who-holds-what, limits,
+// the bot buyers that keep the sale moving (they use the same commands), and
+// the box-office rules a seller adds around the inventory: the waiting room,
+// the lone-seat rule, companion seats, suites sold whole, production holds,
+// and who owns each ticket after a transfer or a resale.
 // Visitors can never send a raw command, and RESET is internal.
 //
 // Endpoints (all under /live/):
 //   POST session            -> {token}          anonymous visitor, no personal data
 //   GET  state              -> {round, map, counts}
-//   GET  stream             -> SSE: snap, diff, round
-//   GET  me                 -> {held, expired}                  (Bearer token)
-//   POST hold {seats}       -> {ok, held} | {ok:false, reason}
-//   POST best {n, tiers?, section?}
+//   GET  stream             -> SSE: snap, diff, round, resale, release
+//   GET  me                 -> {held, expired, alone, companions, queue}   (Bearer token)
+//   POST hold {seats} | {suite}   -> {ok, held} | {ok:false, reason}
+//   POST best {n, tiers?, section?, split?}
 //   POST release {seats}
 //   POST checkout           -> {tickets, lost}
+//   POST tickets {tickets}  -> each ticket's state and its barcode for this 15-second slot
+//   POST transfer | cancel | resell {seat, code, price?}
+//   POST claim {claim}      -> the other end of a transfer
+//   POST buy {seat}         -> a ticket listed for resale
 'use strict';
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -615,7 +622,9 @@ function createGateway(opts = {}) {
           send(res, 200, { ok, reason: ok ? undefined : 'taken', seats, ...mine(s) });
           return true;
         }
-        const tiers = Array.isArray(body.tiers) && body.tiers.every((t) => Number.isInteger(t) && t >= 0 && t < venue.tiers.length) && body.tiers.length ? body.tiers : null;
+        const tiersOk = Array.isArray(body.tiers) && body.tiers.length > 0 && body.tiers.length <= venue.tiers.length && body.tiers.every((t) => Number.isInteger(t) && t >= 0 && t < venue.tiers.length);
+        if (body.tiers !== undefined && body.tiers !== null && !tiersOk) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
+        const tiers = tiersOk ? body.tiers : null;
         const section = body.section === undefined || body.section === null ? null : body.section;
         if (section !== null && !venue.sections.some((x) => x.id === section)) { send(res, 400, { ok: false, reason: 'bad_request' }); return true; }
         const tried = new Set();

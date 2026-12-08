@@ -1,21 +1,24 @@
 #!/usr/bin/env node
 // Generates web/public/venue.json: Sphere (Las Vegas) in its concert layout
 // with a general-admission floor: 17,600 reserved seats + 2,400 standing
-// floor tickets = 20,000.
+// floor tickets + 23 suites of 12 = 20,276 tickets.
 //   node web/tools/make-venue.js
 //
 // What follows the published layout (seating guides, checked Dec 2026):
 //   100 Level  sections 101-110, rows 12-37 (rows 1-11 make way for the GA floor)
 //   200 Level  sections 201-211, 21 rows
-//   300 Level  sections 301-311, 20 rows; wheelchair spaces at the top of 304, 306, 308
+//   300 Level  sections 301-311, 20 rows
+//   23 suites; a stage along the straight edge of the floor; a mix position at the back of it
 //   400 Level  sections 401-411, 25 rows
 //   17,600 seats; 20,000 with the standing floor
+// Ours, not published: 12 seats to a suite, which seats are wheelchair and companion spaces (the top
+// row of 15 sections), which are held by the production, and every price.
 // What does not: seats per row are not published, so the 17,600 are spread
 // over the rows by arc length, and the drawing is ours (levels that are
 // stacked in the building are drawn as rings, one outside the other).
 //
 // Seat id = index = the C server's seat number. Ids 0..17599 are seats;
-// 17600..19999 are floor tickets (no assigned spot).
+// 17600..19999 are floor tickets (no assigned spot); 20000..20275 are suite seats, 12 to a suite.
 //
 // File format (compact; the page and the gateway expand it):
 //   cx, cy         centre of the bowl

@@ -297,8 +297,9 @@ per row are approximate, prices are made up, and the page says it is a demo.
   shoppers hold 1 to 6 seats with `RESERVE`/`GROUP`, wait, then `CONFIRM` (82%)
   or `CANCEL`: about a dozen a second when a show opens, easing to two or
   three. The page shows tickets left, seats in carts and each change.
-- **Accessible spaces.** 120 wheelchair spaces in the top row of 15 sections
-  (`acc` in `venue.json`). Bots and "best available" leave them alone; the
+- **Accessible spaces.** 60 wheelchair spaces, each with a companion seat
+  beside it, in the top row of 15 sections (`acc` and `comp` in `venue.json`).
+  Bots and "best available" leave them alone until nothing else is left; the
   Accessible filter finds them.
 - **Box-office rules** (all in `web/gateway/gateway.js`; the C server is unchanged).
   *Lone seat:* checkout, "best available", the bots and the pre-sale never

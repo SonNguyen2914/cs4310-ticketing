@@ -50,6 +50,7 @@ function setQueue(q) { // from the server: how many are ahead of you, and how lo
   queue = { ahead: q.ahead, of: Math.max(q.of || 0, q.ahead), until: Date.now() + (q.etaMs || 0), eta: q.etaMs || 0 };
   const box = $('#waitroom');
   box.hidden = queue.ahead <= 0;
+  banner();
   clearInterval(queueTick); clearTimeout(queuePoll);
   if (queue.ahead > 0) {
     const paint = () => {
@@ -114,6 +115,7 @@ function banner() {
   if (!online) msg = 'The box office is offline right now. You can still look around.';
   else if (phase === 'soldout') msg = resetAt ? `Sold out. Every ticket for this show is gone. A new show goes on sale in 0:${String(Math.min(59, left)).padStart(2, '0')}.` : 'Sold out. Every ticket for this show is gone.';
   else if (phase === 'starting') msg = 'A new show is going on sale…';
+  else if (queue.ahead > 0) msg = `You are in the waiting room: ${num(queue.ahead)} people ahead of you. You can look around while you wait.`;
   b.hidden = !msg; b.textContent = msg; b.classList.toggle('warn', !online);
   if (map) liveBar();
 }
@@ -234,7 +236,11 @@ async function bestAccessible(section, btn) { // nearest-priced run of free whee
     for (let i = 0; i <= r.count; i++) {
       const id = r.first + i;
       if (i < r.count && map.acc[id] && map.state[id] === 0 && !mine.has(id)) run.push(id);
-      else { if (run.length >= qty) runs.push({ ids: run.slice(0, qty), tier: sec.tier }); run = []; }
+      else {
+        if (qty === 1) { const w = run.find((x) => !map.comp[x]); if (w !== undefined) runs.push({ ids: [w], tier: sec.tier }); }
+        else if (run.length >= qty) runs.push({ ids: run.slice(0, qty), tier: sec.tier });
+        run = [];
+      }
     }
   }
   if (!runs.length) { toast(qty > 4 ? 'Accessible spaces come in groups of up to 4. Try fewer tickets.' : `No ${plural(qty, 'accessible space', 'accessible spaces together')} left at these prices.`); return; }
@@ -352,12 +358,13 @@ function bars(code) { // decorative stripes derived from the code
   for (const ch of code.replace('-', '')) { const w = 2 + (ch.charCodeAt(0) % 4), gap = 1 + (ch.charCodeAt(0) % 3); stops.push(`var(--ink) ${x}% ${x + w}%`, `transparent ${x + w}% ${x + w + gap}%`); x += w + gap; }
   return `linear-gradient(90deg, ${stops.join(', ')}, transparent ${x}%)`;
 }
+const resalePrice = (t) => Math.min(t.price, Math.round((t.base || t.price) * 1.1));   // what you paid, but never more than 10% over the list price
 const STATE = { offered: 'Transfer waiting', listed: 'Listed for resale', gone: 'No longer yours', past: 'Past show' };
 function ticketActions(t) {
   if (t.state === 'past' || t.state === 'gone') return `<div class="tk-row"><span class="tk-state">${t.state === 'gone' ? (t.was === 'listed' ? 'Resold' : t.was === 'offered' ? 'Transferred' : STATE.gone) : STATE.past}</span></div>`;
   if (t.state === 'offered') return `<div class="tk-row"><span class="tk-state">Transfer code <code>${esc(t.claim || '')}</code></span><button class="btn sm" data-act="copy" data-seat="${t.id}">Copy link</button><button class="btn sm" data-act="cancel" data-seat="${t.id}">Cancel</button></div>`;
   if (t.state === 'listed') return `<div class="tk-row"><span class="tk-state">Listed for resale at $${t.ask}</span><button class="btn sm" data-act="cancel" data-seat="${t.id}">Take it back</button></div>`;
-  if (t.state === 'valid') return `<div class="tk-row"><button class="btn sm" data-act="transfer" data-seat="${t.id}">Transfer</button><button class="btn sm" data-act="resell" data-seat="${t.id}">Resell for $${t.price}</button></div>`;
+  if (t.state === 'valid') return `<div class="tk-row"><button class="btn sm" data-act="transfer" data-seat="${t.id}">Transfer</button><button class="btn sm" data-act="resell" data-seat="${t.id}">Resell for $${resalePrice(t)}</button></div>`;
   return '';
 }
 const ticketCard = (t) => `<article class="ticket${t.state === 'past' || t.state === 'gone' ? ' void' : ''}" aria-label="Demo ticket: ${esc(t.ga ? 'GA Floor, standing' : t.suite ? `${t.sectionName}, seat ${t.num}` : `${t.sectionName}, row ${t.row}, seat ${t.num}`)}">
@@ -388,7 +395,7 @@ async function ticketAct(act, seat) {
   if (!t) return;
   const link = () => `${location.origin}${location.pathname}#/claim/${t.claim}`;
   if (act === 'copy') { try { await navigator.clipboard.writeText(link()); toast('Transfer link copied. Whoever opens it gets the ticket.'); } catch { toast(link()); } return; }
-  let j = await live(act, { seat: t.id, code: t.code, price: act === 'resell' ? t.price : undefined });
+  let j = await live(act, { seat: t.id, code: t.code, price: act === 'resell' ? resalePrice(t) : undefined });
   if (act === 'resell' && j.reason === 'cap') { j = await live('resell', { seat: t.id, code: t.code, price: j.cap }); if (j.ok) toast(`Listed at $${j.cap}: resale is capped at 10% over the list price.`); }
   else if (j.ok && act === 'resell') toast('Listed for resale. It shows on the map as a ring until someone buys it.');
   else if (j.ok && act === 'transfer') toast('Transfer ready. Send the link or the code; your ticket stays valid until it is claimed.');
@@ -599,6 +606,7 @@ function toggleTheme() {
   const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   document.documentElement.dataset.theme = dark ? 'light' : 'dark';
   try { localStorage.setItem('theme', dark ? 'light' : 'dark'); } catch { /* ignore */ }
+  $$('meta[name=theme-color]').forEach((m) => { m.media = ''; m.content = dark ? '#f5f5f7' : '#0c0d10'; });
   if (map) map.readTheme(); if (rushMap) rushMap.readTheme();
 }
 
@@ -641,6 +649,7 @@ async function start() {
     inset: [44, 50], onSuite, price: (base, si) => five(base * demand(si)), onSeat, onHover: tip, onGa: () => best('GA'),
     onFocusSeat: (id) => { const i = map.info(id); say(`${longSeat(i)}, ${mine.has(id) ? 'held for you' : map.state[id] ? 'taken' : 'available'}${i.acc ? ', accessible' : ''}`); },
   });
+  window.RACETIX.map = map;   // for tests run from the console
   route();
 
   // price chips

@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ILLENIUM · ODYSSEY at Sphere · RaceTix demo</title>
 <meta name="description" content="A demo box office: pick seats on a map of Sphere for ILLENIUM's ODYSSEY. Not real tickets.">
-<meta name="theme-color" content="#101114">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0d10" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=3">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
@@ -13,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
-<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<script>try { const t = localStorage.getItem('theme'); if (t) { document.documentElement.dataset.theme = t; document.querySelectorAll('meta[name=theme-color]').forEach((m) => { m.media = ''; m.content = t === 'dark' ? '#0c0d10' : '#f5f5f7'; }); } } catch (e) {}</script>
 <script>try { if (sessionStorage.getItem('rt-splash')) document.documentElement.classList.add('no-splash'); else sessionStorage.setItem('rt-splash', '1'); } catch (e) {}</script>
 </head>
 <body>
@@ -209,7 +210,7 @@
   <button class="btn foot-eng" id="eng-open-foot">Two-buyer deadlock test</button>
   <details>
     <summary>Demo of a past show</summary>
-    <p>Tickets are free and not valid anywhere, prices are made up, and some buyers are bots. Section and row layout follows published seating guides; seats per row are approximate.</p>
+    <p>Tickets are free and not valid anywhere, prices and fees are made up, and most buyers are bots. Section and row layout follows published seating guides; seats per row and per suite are approximate.</p>
     <p>Runs on a C ticket server built for CS4310 at Cal Poly Pomona. Not affiliated with Sphere Entertainment, ILLENIUM or any ticket seller.</p>
   </details>
 </footer>
@@ -223,7 +224,7 @@
 
 <dialog class="drawer" id="eng" aria-labelledby="eng-title">
   <div class="drawer-head"><h2 id="eng-title">Engineering</h2><button class="icon-btn" id="eng-close" aria-label="Close">✕</button></div>
-  <p class="muted">Each button starts the real server build and a load generator, then shows what happened.</p>
+  <p class="muted">Each button starts the real server build and a load generator, then shows what happened. "This live sale" asks the live server instead.</p>
   <div id="eng-rows"></div>
 </dialog>
 
