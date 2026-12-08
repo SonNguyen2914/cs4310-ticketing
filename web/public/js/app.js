@@ -75,7 +75,7 @@ function banner() {
   const left = Math.max(0, Math.ceil((resetAt - (Date.now() + skew)) / 1000));
   let msg = '';
   if (!online) msg = 'The box office is offline right now. You can still look around.';
-  else if (phase === 'soldout') msg = `Sold out. A new show goes on sale in 0:${String(Math.min(59, left)).padStart(2, '0')}.`;
+  else if (phase === 'soldout') msg = resetAt ? `Sold out. A new show goes on sale in 0:${String(Math.min(59, left)).padStart(2, '0')}.` : 'Sold out. Every ticket for this show is gone.';
   else if (phase === 'starting') msg = 'A new show is going on sale…';
   b.hidden = !msg; b.textContent = msg; b.classList.toggle('warn', !online);
   if (map) liveBar();
@@ -148,7 +148,7 @@ async function onSeat(id, how) {
     say(`${longSeat(info)} released`);
     return;
   }
-  if (!online || phase !== 'onsale') { banner(); toast(online ? 'Sales are paused for a moment.' : 'The box office is offline right now.'); return; }
+  if (!online || phase !== 'onsale') { banner(); toast(!online ? 'The box office is offline right now.' : phase === 'soldout' ? 'This show is sold out.' : 'Sales are paused for a moment.'); return; }
   if (map.state[id] !== 0) { if (how !== 'mouse') toast('That seat is taken.'); say(`${longSeat(info)}, taken`); return; }
   if (pending.has(id)) return;
   if (mine.size + pending.size >= maxSeats) { toast(`${maxSeats} tickets max per order.`); return; }
@@ -187,7 +187,7 @@ async function bestAccessible(section, btn) { // nearest-priced run of free whee
   } else if (j.reason === 'taken') { applyMine(j); toast('Just missed them. Try again.'); } else fail(j);
 }
 async function best(section, btn = $('#best')) {
-  if (!online || phase !== 'onsale') { toast('The box office is not selling right now.'); return; }
+  if (!online || phase !== 'onsale') { toast(online && phase === 'soldout' ? 'This show is sold out.' : 'The box office is not selling right now.'); return; }
   if (accOn && section !== 'GA') return bestAccessible(section, btn);
   busy(btn, true);
   const j = await live('best', { n: qty, tiers: tiersOn ? [...tiersOn] : undefined, section });
@@ -347,7 +347,7 @@ let pairTokens = null;
 async function livePair() {
   const tell = (msg) => Object.assign(new Error(msg), { tell: msg });   // a reason worth showing as it is
   if (!online) throw tell('The box office is offline right now.');
-  if (phase !== 'onsale') throw tell('This show just sold out. Try again when the next one goes on sale, in under a minute.');
+  if (phase !== 'onsale') throw tell(phase === 'soldout' ? 'This show is sold out, so there are no seats to race for.' : 'A new show is going on sale. Try again in a moment.');
   const free = (id) => map.state[id] === 0 && !map.acc[id] && !mine.has(id);
   let ids = null;
   for (const r of [...map.rows].reverse()) { // four free neighbours, from the cheapest rows inward
@@ -472,7 +472,7 @@ async function start() {
   $('#theme').addEventListener('click', toggleTheme);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (map) map.readTheme(); if (rushMap) rushMap.readTheme(); });
   renderTickets();
-  try { venue = await (await fetch('venue.json?v=4')).json(); } catch { $('#banner').hidden = false; $('#banner').textContent = 'The venue map did not load. Reload to try again.'; return; }
+  try { venue = await (await fetch('venue.json?v=5')).json(); } catch { $('#banner').hidden = false; $('#banner').textContent = 'The venue map did not load. Reload to try again.'; return; }
   await (document.fonts && document.fonts.ready);
   map = new SeatMap($('#map'), venue, {
     onSeat, onHover: tip, onGa: () => best('GA'),

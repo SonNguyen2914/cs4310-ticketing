@@ -64,7 +64,9 @@ function createGateway(opts = {}) {
   const PORT = Number(opts.serverPort || env.TICKET_SERVER_PORT || 5555);
   const HOLD_MS = Number(opts.holdMs || env.HOLD_MS || 300000);
   const ROUND_MAX_MS = Number(env.ROUND_MAX_MS || 12 * 3600e3);   // a sale that never sells out still restarts
-  const SOLDOUT_WAIT_MS = Number(env.SOLDOUT_WAIT_MS || 45000);
+  const SOLDOUT_IDLE_MS = Number(env.SOLDOUT_IDLE_MS || 10 * 60e3);   // a sold-out show stays sold out until nobody has been here this long
+  const SOLDOUT_MAX_MS = Number(env.SOLDOUT_MAX_MS || 6 * 3600e3);    // ... or this long, whoever is watching
+  let soldAt = 0;
   const MAX_SEATS = 8;                   // per visitor, held at once
   const MAX_HELD_PER_IP = 400;           // a whole class behind one campus address still fits
   const ORIGINS = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -228,11 +230,13 @@ function createGateway(opts = {}) {
       }
       if (++tickN % 5 === 0) await refreshCounts();
       const now = Date.now();
-      if (phase === 'onsale' && (counts.free < N * 0.03 || now - roundStart > ROUND_MAX_MS && holds.size === 0)) {
-        phase = 'soldout'; resetAt = now + SOLDOUT_WAIT_MS;
+      const watching = streams.size > 0 || now - lastActivity < SOLDOUT_IDLE_MS;
+      if (phase === 'onsale' && cur.indexOf('F') < 0 && cur.indexOf('H') < 0) {
+        phase = 'soldout'; soldAt = now; resetAt = 0;       // every ticket is sold: the show stays sold out in front of whoever is here
+        await refreshCounts();
         broadcast('round', snapshotLite());
-      } else if (phase === 'soldout' && now >= resetAt) {
-        await newRound(true);
+      } else if (phase === 'soldout' ? (!watching || now - soldAt > SOLDOUT_MAX_MS) : (now - roundStart > ROUND_MAX_MS && holds.size === 0 && !watching)) {
+        await newRound(true);                               // the next show opens only once the house is empty
       } else if (phase === 'onsale' && now >= nextBot) {
         // An on-sale rush: about a dozen shoppers a second when doors open (or when the first
         // visitor shows up), easing over a few minutes to a steady two or three a second.
@@ -262,6 +266,9 @@ function createGateway(opts = {}) {
       for (const k of open) { x -= secRate[k]; if (x <= 0) { sec = k; break; } }
       pick = (sec && pickBlock(n, null, sec, 6, taken)) || pickBlock(n, null, null, 40, taken);
       while (!pick && n > 1) pick = pickBlock(--n, null, null, 40, taken);   // no block that size left: settle for fewer together
+    }
+    if (!pick) { // the very last tickets, wherever they are (accessible spaces are released to everyone at the end)
+      for (let id = 0; id < N; id++) if (cur[id] === 'F' && !taken.has(id)) { pick = [id]; break; }
     }
     if (!pick) return;
     for (const id of pick) taken.add(id);
