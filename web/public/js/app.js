@@ -370,7 +370,7 @@ function ticketActions(t) {
 const ticketCard = (t) => `<article class="ticket${t.state === 'past' || t.state === 'gone' ? ' void' : ''}" aria-label="Demo ticket: ${esc(t.ga ? 'GA Floor, standing' : t.suite ? `${t.sectionName}, seat ${t.num}` : `${t.sectionName}, row ${t.row}, seat ${t.num}`)}">
   <div class="main"><b>${EVENT.artist}</b><small>${EVENT.tour}</small><small>${EVENT.where} · demo ticket</small>
     <div class="seatline">${t.ga ? '<div>Floor<strong>GA</strong></div><div>Spot<strong>Standing</strong></div>' : t.suite ? `<div>Suite<strong>${esc(String(t.section).slice(1))}</strong></div><div>Seat<strong>${t.num}</strong></div>` : `<div>Sec<strong>${esc(t.section)}</strong></div><div>Row<strong>${esc(t.row)}</strong></div><div>Seat<strong>${t.num}</strong></div>`}<div>Price<strong>$${t.price}</strong></div></div></div>
-  <div class="stub"><div class="bars" aria-hidden="true" style="background:${bars(t.rot || t.code)}"></div><code>${esc(t.rot || t.code)}</code>${t.rot ? '<small>changes every 15 s</small>' : ''}</div>${ticketActions(t)}</article>`;
+  <div class="stub"><div class="bars" aria-hidden="true" style="background:${bars(t.rot || t.code)}"></div><code>${esc(t.rot || t.code)}</code>${t.rot ? '<small>new every 15 s</small>' : ''}</div>${ticketActions(t)}</article>`;
 function renderTickets() {
   $('#tickets').innerHTML = tickets.length ? tickets.map(ticketCard).join('')
     : '<div class="empty"><b>No tickets yet</b>Pick seats on the event page and they will show up here.</div>';
@@ -451,14 +451,14 @@ function renderList() {
     .filter((r) => !tiersOn || tiersOn.has(r.s.tier)).sort((a, b) => (a.left < qty) - (b.left < qty) || (a.left < 1) - (b.left < 1) || a.s.tier - b.s.tier || a.si - b.si);   // sections you can buy from first, sold-out ones last
   if (accOn) { // accessible spaces are picked on the map, one by one
     $('#listbox').innerHTML = rows.filter((r) => map.accAvail[r.si] > 0).map(({ s, si }) => `<div class="sec-row">
-    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${esc(s.level)} · ${(([a, b]) => (a === b ? '$' + a : `$${a} to $${b}`))(secPrice(si))}<span class="left-sm"> · ${map.accAvail[si]} accessible left</span></small></div>
+    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${esc(s.level)} · ${(([a, b]) => (a === b ? '$' + a : `$${a} to $${b}`))(secPrice(si))}<span class="left-sm">${map.accAvail[si]} accessible left</span></small></div>
     <span class="left">${map.accAvail[si]} accessible left</span>
     <button class="btn" data-view="${si}" aria-label="Show the accessible spaces in ${esc(s.name)} on the map">Show on map</button></div>`).join('')
       || '<div class="empty"><b>No accessible spaces left</b>They are all taken for this show.</div>';
     return;
   }
   $('#listbox').innerHTML = rows.map(({ s, si, left, accLeft }) => `<div class="sec-row${left < qty ? ' gone' : ''}">
-    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : s.suite ? `${s.rows[0].count} seats, sold whole` : esc(s.level)} · ${(([a, b]) => (a === b ? '$' + a : `$${a} to $${b}`))(secPrice(si))}${demand(si) > 1 && left ? ' · In demand' : ''}${left >= qty ? `<span class="left-sm"> · ${num(left)} left</span>` : ''}${!left && accLeft ? ' · accessible spaces only' : ''}</small></div>
+    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : s.suite ? `${s.rows[0].count} seats, sold whole` : esc(s.level)} · ${(([a, b]) => (a === b ? '$' + a : `$${a} to $${b}`))(secPrice(si))}${demand(si) > 1 && left ? ' · In demand' : ''}${left >= qty ? `<span class="left-sm">${num(left)} left</span>` : ''}${!left && accLeft ? ' · accessible spaces only' : ''}</small></div>
     <span class="left">${left >= qty ? num(left) + ' left' : ''}</span>
     <button class="btn" data-sec="${esc(s.id)}" ${(s.suite ? !left : left < qty) ? 'disabled' : ''} aria-label="Hold the best ${qty} in ${esc(s.name)}, $${venue.tiers[s.tier].price} each">${s.suite ? (left ? 'Hold suite' : 'Taken') : !left ? (accLeft ? 'Accessible only' : 'Sold out') : left < qty ? `Only ${left} left` : splitOn(s.id) ? 'Sit apart?' : 'Hold ' + qty}</button></div>`).join('')
     || '<div class="empty"><b>No sections at that price</b>Turn a price back on above.</div>';

@@ -205,11 +205,12 @@ export class SeatMap {
       if (rush || (detail && !s.ga && !s.suite)) {
         g.globalAlpha = rush ? 0.05 : 0.08; g.fillStyle = rush ? c.muted : c.tiers[s.tier]; g.fill(); g.globalAlpha = 1;
       } else {
-        const live = on(s) && (this.accOnly ? this.accAvail[si] > 0 : this.avail[si] > 0);
+        const yours = s.suite && mineSecs.has(si);       // a suite you hold is drawn like your seats, not like a taken one
+        const live = yours || (on(s) && (this.accOnly ? this.accAvail[si] > 0 : this.avail[si] > 0));
         const alpha = live ? 1 : 0.14;   // one strength per price; how many are left is in the hover tip and the list
-        s._label = live ? labelOn(c.tiers[s.tier], alpha, c.shell) : c.muted;
+        s._label = yours ? c.bg : live ? labelOn(c.tiers[s.tier], alpha, c.shell) : c.muted;
         g.globalAlpha = alpha;
-        g.fillStyle = live ? c.tiers[s.tier] : c.muted; g.fill(); g.globalAlpha = 1;
+        g.fillStyle = yours ? c.ink : live ? c.tiers[s.tier] : c.muted; g.fill(); g.globalAlpha = 1;
         if (si === this.hoverSec || (s.suite && mineSecs.has(si))) { g.lineWidth = 2; g.strokeStyle = c.ink; g.stroke(); }
       }
     });
