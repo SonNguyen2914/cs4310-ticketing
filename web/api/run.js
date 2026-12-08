@@ -8,6 +8,7 @@
 //   GET /api/run?demo=rush&build=cas&delay=1      50,000 buyers, 20,000 tickets
 //   GET /api/run?demo=hold&build=holdrace&delay=1
 //   GET /api/run?demo=groups&build=deadlock&delay=0
+//   GET /api/run?demo=groups&build=watchdog&delay=1&pair=1   two buyers, the same four seats, opposite order
 'use strict';
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -114,6 +115,7 @@ async function handle(q) {
   if (!BUILDS[demo]) return { status: 400, body: { error: 'unknown demo' } };
   const build = BUILDS[demo].includes(q.build) ? q.build : BUILDS[demo][0];
   const delay = String(q.delay) === '1';
+  const pair = String(q.pair) === '1';           // groups only: exactly two buyers after the same four seats
   const dir = path.join(BIN, delay ? 'window' : 'natural');
   const tool = (n) => path.join(BIN, 'natural', n);
   const H = ['-h', '127.0.0.1'];
@@ -127,8 +129,11 @@ async function handle(q) {
     srvArgs = ['-n', '16', '-T', '20', '-P', '1'];
     cmd = 'holdgen'; args = [...H, '-c', '16', '-n', '16', '-r', '20', '-k', '4', '-T', '20'];
   } else { // groups
-    srvArgs = ['-n', '64'];
-    cmd = 'groupgen'; args = [...H, '-c', '8', '-n', '8', '-g', '4', '-r', delay ? '10' : '100', '-k', '10', '-w', '3'];
+    srvArgs = ['-n', pair ? '4' : '64'];
+    cmd = 'groupgen';
+    args = pair
+      ? [...H, '-c', '2', '-n', '4', '-g', '4', '-r', '1', '-k', '1', '-w', '3']   // buyer 0 asks 0 1 2 3, buyer 1 asks 3 2 1 0, once, together
+      : [...H, '-c', '8', '-n', '8', '-g', '4', '-r', delay ? '10' : '100', '-k', '10', '-w', '3'];
   }
 
   const binName = 'server-' + build;

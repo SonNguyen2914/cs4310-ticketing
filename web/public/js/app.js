@@ -341,7 +341,43 @@ async function runRush() {
 
 /* ---------- engineering drawer ---------- */
 const stuck = (j) => /STUCK/.test(j.result || '');
+// Two buyers on the LIVE server: two fresh visitor sessions ask for the same four free seats at
+// the same instant, in opposite order, then give them back. Real requests, the real sale.
+let pairTokens = null;
+async function livePair() {
+  if (!online || phase !== 'onsale') throw new Error('not selling');
+  let ids = null;
+  for (const r of [...map.rows].reverse()) { // four free neighbours, from the cheapest rows inward
+    if (r.ga) continue;
+    for (let i = 0; i + 4 <= r.count && !ids; i++) {
+      const c = [0, 1, 2, 3].map((k) => r.first + i + k);
+      if (c.every((id) => map.state[id] === 0 && !map.acc[id] && !mine.has(id))) ids = c;
+    }
+    if (ids) break;
+  }
+  if (!ids) throw new Error('no seats');
+  if (!pairTokens) pairTokens = await Promise.all([0, 1].map(async () => (await (await fetch(LIVE + 'session', { method: 'POST' })).json()).token));
+  const ask = async (tok, route, seats) => {
+    const t0 = performance.now();
+    const r = await fetch(LIVE + route, { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ seats }) });
+    const j = await r.json(); j.ms = Math.round(performance.now() - t0); return j;
+  };
+  const rev = [...ids].reverse();
+  const [a, b] = await Promise.all([ask(pairTokens[0], 'hold', ids), ask(pairTokens[1], 'hold', rev)]);
+  if (a.reason === 'session' || b.reason === 'session') { pairTokens = null; throw new Error('session'); }
+  await Promise.all([a.ok && ask(pairTokens[0], 'release', ids), b.ok && ask(pairTokens[1], 'release', ids)]);
+  const i = map.info(ids[0]), where = `Sec ${i.section}, row ${i.row}, seats ${i.num} to ${i.num + 3}`;
+  const line = (n, j, order) => `Buyer ${n} asked for seats ${order.map((id) => map.info(id).num).join(' ')}  ->  ${j.ok ? 'held all four' : j.reason === 'taken' ? 'just missed it' : j.reason || 'no reply'}  (${j.ms} ms)`;
+  const raw = `live server (compare-and-swap build), ${where}\n\n${line('A', a, ids)}\n${line('B', b, rev)}\n\nThe winner's seats were released again straight away.`;
+  const winners = (a.ok ? 1 : 0) + (b.ok ? 1 : 0), ms = Math.max(a.ms, b.ms);
+  if (winners === 1) return [true, `Buyer ${a.ok ? 'A' : 'B'} got all four, buyer ${a.ok ? 'B' : 'A'} was told "just missed it". Both answered within ${ms} ms`, raw];
+  if (winners === 0) return [true, `Someone else took a seat first, so both were told "just missed it" within ${ms} ms. Nobody waited`, raw];
+  return [false, 'Both buyers were given the same seats', raw];
+}
 const ENG = [
+  { title: 'Two buyers, the same four seats', line: 'Buyer A asks for seats 1 2 3 4. Buyer B asks for 4 3 2 1 at the same instant.',
+    runs: [['Lock in request order', { demo: 'groups', build: 'watchdog', delay: 1, pair: 1 }], ['Lock by seat number', { demo: 'groups', build: 'lockorder', delay: 1, pair: 1 }], ['This live sale', livePair]],
+    read: (j) => (stuck(j) ? [false, 'Deadlock: A holds seat 1 and waits for seat 4, B holds seat 4 and waits for seat 1. Neither is ever answered'] : [true, `${num(j.kv.groups_ok)} buyer got all four, the other was refused at once. Nobody waited`]) },
   { title: 'Hold timer', line: 'A hold that runs out must never free a seat that was just sold.',
     runs: [['Two-step timer', { demo: 'hold', build: 'holdrace', delay: 1 }], ['One compare-and-swap', { demo: 'hold', build: 'cas', delay: 1 }]],
     read: (j) => (j.kv.lost_sales || j.kv.sold_twice ? [false, `${num(j.kv.lost_sales)} buyers were told SOLD, then lost the seat`] : [true, `No sold seat was released (${num(j.kv.timer_expired)} holds ran out)`]) },
@@ -362,7 +398,14 @@ function setupEng() {
     const i = Number(b.dataset.eng), e = ENG[i], out = $('#eng-out-' + i), rawBox = $('#eng-raw-' + i);
     busy(b, true); out.className = 'out'; out.textContent = 'Running…';
     try {
-      const r = await fetch('/api/run?' + new URLSearchParams(e.runs[Number(b.dataset.run)][1]));
+      const what = e.runs[Number(b.dataset.run)][1];
+      if (typeof what === 'function') { // runs against the live sale instead of a separate short-lived server
+        const [good, text, raw] = await what();
+        out.className = 'out ' + (good ? 'good' : 'badr'); out.textContent = (good ? '✓ ' : '✕ ') + text;
+        rawBox.hidden = false; $('pre', rawBox).textContent = raw;
+        busy(b, false); return;
+      }
+      const r = await fetch('/api/run?' + new URLSearchParams(what));
       const j = await r.json(); if (!r.ok) throw new Error(j.error);
       const [good, text] = e.read(j);
       out.className = 'out ' + (good ? 'good' : 'badr'); out.textContent = (good ? '✓ ' : '✕ ') + text;
