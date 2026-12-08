@@ -43,6 +43,26 @@ const shortSeat = (i) => (i.ga ? 'GA Floor · Standing' : i.suite ? `${i.section
 const longSeat = (i) => (i.ga ? `GA Floor ticket, standing, $${i.price}` : i.suite ? `${i.sectionName}, seat ${i.num}, $${i.price}` : `${i.sectionName}, row ${i.row}, seat ${i.num}, $${i.price}`);
 const plural = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
+/* ---------- waiting room ---------- */
+let queue = { ahead: 0, of: 0, until: 0 }, queuePoll = 0, queueTick = 0;
+function setQueue(q) { // from the server: how many are ahead of you, and how long that is
+  const was = queue.ahead > 0;
+  queue = { ahead: q.ahead, of: Math.max(q.of || 0, q.ahead), until: Date.now() + (q.etaMs || 0), eta: q.etaMs || 0 };
+  const box = $('#waitroom');
+  box.hidden = queue.ahead <= 0;
+  clearInterval(queueTick); clearTimeout(queuePoll);
+  if (queue.ahead > 0) {
+    const paint = () => {
+      const left = Math.max(0, queue.until - Date.now()), ahead = queue.eta ? Math.round((queue.ahead * left) / queue.eta) : 0;
+      $('#wr-ahead').textContent = num(ahead);
+      $('#wr-fill').style.width = (queue.of ? 100 * (1 - ahead / queue.of) : 100) + '%';
+      $('#wr-eta').textContent = `About ${Math.max(1, Math.ceil(left / 1000))} s. Seats are selling while you wait.`;
+    };
+    paint(); queueTick = setInterval(paint, 250);
+    queuePoll = setTimeout(refreshMe, Math.min(2000, (q.etaMs || 0) + 150));   // the server decides when you are in
+  } else if (was) { toast('You are in. Good luck.'); say('You are out of the waiting room. You can pick seats now.'); }
+}
+
 /* ---------- live API ---------- */
 async function newSession() {
   const r = await fetch(LIVE + 'session', { method: 'POST' });
@@ -60,6 +80,7 @@ async function live(route, body) {
     if (!token) await newSession();
     let j = await (await go()).json();
     if (j.reason === 'session') { await newSession(); mine.clear(); j = await (await go()).json(); }
+    if (j && j.queue) setQueue(j.queue);
     return j;
   } catch { return { ok: false, reason: 'unavailable' }; }
 }
@@ -68,6 +89,8 @@ function fail(j) {
     slow_down: 'Slow down a little, then try again.',
     starting: 'A new show is going on sale. One moment.',
     limit: `${j.max || maxSeats} tickets max per order.`,
+    queue: `You are in the waiting room: ${num(queue.ahead)} ahead of you.`,
+    suite_only: 'A suite is its own order. Check out or release it first.',
   }[j.reason] || 'Could not reach the box office. Try again.');
 }
 function applyMine(j) {
@@ -80,7 +103,7 @@ function applyMine(j) {
   if (j.expired && j.expired.length) toast(j.expired.length === 1 ? 'Your hold ran out. That seat is back on sale.' : `Your hold ran out. ${j.expired.length} seats are back on sale.`);
   map.mine = new Set(mine.keys()); map.draw(); renderCart();
 }
-const refreshMe = async () => { if (token) applyMine(await live('me')); };
+const refreshMe = async () => applyMine(await live('me'));   // also how a new visitor gets a session, and a place in the waiting room
 
 /* ---------- live seat states ---------- */
 function setOnline(on) { if (online !== on) { online = on; banner(); } }
@@ -98,7 +121,7 @@ function onSnap(d) {
   const newRound = round && d.round !== round;
   round = d.round; phase = d.phase; resetAt = d.resetAt || 0;
   if (d.now) skew = d.now - Date.now();
-  if (d.resale) map.resale = new Map(d.resale);
+  if (d.resale) { map.resale = new Map(d.resale); $('#lg-resale').hidden = !map.resale.size; }
   if (d.map) { map.setStates(d.map); $('#map-skel').hidden = true; listSoon(); }
   setOnline(true); banner();
   if (newRound) { toast('A new show is on sale.'); refreshMe(); }
@@ -134,7 +157,7 @@ function liveNote(what) {
   if (!what) return;
   const [ids, verb] = what, si = map.secOf[ids[0]], sec = venue.sections[si];
   const n = ids.filter((id) => map.secOf[id] === si).length;
-  $('#live-note').textContent = `${n} ${verb} ${sec.ga ? 'the floor' : sec.id}`;
+  $('#live-note').textContent = `${n} ${verb} ${sec.ga ? 'the floor' : sec.suite ? sec.name : sec.id}`;
   clearTimeout(noteTimer); noteTimer = setTimeout(() => { $('#live-note').textContent = ''; }, 5000);
 }
 function connect() {
@@ -143,7 +166,7 @@ function connect() {
   es.addEventListener('snap', (e) => { errors = 0; onSnap(JSON.parse(e.data)); });
   es.addEventListener('diff', (e) => onDiff(JSON.parse(e.data)));
   es.addEventListener('round', (e) => onSnap(JSON.parse(e.data)));
-  es.addEventListener('resale', (e) => { const d = JSON.parse(e.data); if (d.round === round) { map.resale = new Map(d.resale); map.draw(); } });
+  es.addEventListener('resale', (e) => { const d = JSON.parse(e.data); if (d.round === round) { map.resale = new Map(d.resale); $('#lg-resale').hidden = !map.resale.size; map.draw(); } });
   es.addEventListener('release', (e) => { const d = JSON.parse(e.data); toast(`Production release: ${d.n} more seats in Sec ${d.section}`); });
   es.onerror = () => {
     if (++errors < 3 || poll) return;
@@ -164,7 +187,6 @@ async function onSuite(si) { // a suite is sold whole: one tap holds every seat 
   if (!map.avail[si]) { toast(`${sec.name} is taken.`); return; }
   const j = await live('hold', { suite: sec.id });
   if (j.ok) { applyMine(j); toast(`${sec.name} held: ${r.count} seats, $${num(r.count * map.info(r.first).price)}`); }
-  else if (j.reason === 'suite_only') toast('A suite is its own order. Check out or clear your cart first.');
   else if (j.reason === 'taken') toast(`Just missed it. ${sec.name} is taken.`);
   else fail(j);
 }
@@ -191,16 +213,17 @@ async function onSeat(id, how) {
   if (!online || phase !== 'onsale') { banner(); toast(!online ? 'The box office is offline right now.' : phase === 'soldout' ? 'This show is sold out.' : 'Sales are paused for a moment.'); return; }
   if (map.state[id] !== 0) { if (how !== 'mouse') toast('That seat is taken.'); say(`${longSeat(info)}, taken`); return; }
   if (pending.has(id)) return;
+  if ([...mine.keys()].some((x) => map.info(x).suite)) { toast('A suite is its own order. Check out or release it first.'); return; }
   if (mine.size + pending.size >= maxSeats) { toast(`${maxSeats} tickets max per order.`); return; }
   pending.add(id); map.pending = pending; map.draw();
   const j = await live('hold', { seats: [id] });
   pending.delete(id);
   if (j.ok) {
     applyMine(j);
-    if (how !== 'mouse') toast(`${shortSeat(info)} · $${priceFor(id)} held`);
+    if (how !== 'mouse') toast(`${shortSeat(info)} · $${priceFor(id)} held${info.comp ? ' · companion seat' : info.acc ? ' · wheelchair space' : info.lv ? ' · limited view' : ''}`);
     say(`${longSeat(info)}, held for you`);
   } else if (j.reason === 'taken') { map.setState(id, 'H'); applyMine(j); map.draw(); toast('Just missed it. Someone else got that seat.'); }
-  else if (j.reason === 'suite_only') { map.draw(); toast('A suite is its own order. Check out or release it first.'); } else { map.draw(); fail(j); }
+  else { map.draw(); fail(j); }
 }
 async function bestAccessible(section, btn) { // nearest-priced run of free wheelchair spaces side by side
   const runs = [];
@@ -227,10 +250,13 @@ async function bestAccessible(section, btn) { // nearest-priced run of free whee
     showMap(); map.zoomToSeats(pick); toast(`${plural(pick.length, 'accessible space', 'accessible spaces')} held: Sec ${i.section}, Row ${i.row}`);
   } else if (j.reason === 'taken') { applyMine(j); toast('Just missed them. Try again.'); } else fail(j);
 }
-let splitTimer = 0;
+let splitArm = null, splitTimer = 0;     // {sec, until}: which "best available" button is offering to split the party
+const splitOn = (sec) => !!splitArm && splitArm.sec === (sec || '') && Date.now() < splitArm.until;
+function paintSplit() { $('#best').textContent = splitOn('') ? 'Sit apart?' : 'Best available'; if (!$('#listbox').hidden) renderList(); }
 async function best(section, btn = $('#best')) {
-  const split = btn.dataset.split === '1';
-  if (btn.dataset.split) { clearTimeout(splitTimer); delete btn.dataset.split; btn.textContent = btn.dataset.label; }
+  const split = splitOn(section);
+  if (splitArm) { clearTimeout(splitTimer); splitArm = null; paintSplit(); }
+  if (tiersOn && tiersOn.size === 1 && venue.tiers[[...tiersOn][0]].name.startsWith('Suite') && !section) { toast('Suites are sold whole. Tap a gold box on the map, or use the List.'); return; }
   if (!online || phase !== 'onsale') { toast(online && phase === 'soldout' ? 'This show is sold out.' : 'The box office is not selling right now.'); return; }
   if (accOn && section !== 'GA') return bestAccessible(section, btn);
   busy(btn, true);
@@ -242,17 +268,18 @@ async function best(section, btn = $('#best')) {
     if (i.ga) toast(`${plural(j.seats.length, 'GA Floor ticket', 'GA Floor tickets')} held`);
     else { showMap(); map.zoomToSeats(j.seats); toast(j.split ? `${j.seats.length} seats held, not all together: ${[...new Set(j.seats.map((x) => { const q = map.info(x); return `Sec ${q.section} Row ${q.row}`; }))].join(', ')}` : `${plural(j.seats.length, 'seat', 'seats')} held: Sec ${i.section}, Row ${i.row}`); }
   } else if (j.reason === 'none' && qty > 1 && section !== 'GA' && !split) { // never split a party without asking
-    btn.dataset.label = btn.textContent; btn.dataset.split = '1'; btn.textContent = 'Sit apart?';
-    splitTimer = setTimeout(() => { if (btn.dataset.split) { delete btn.dataset.split; btn.textContent = btn.dataset.label; } }, 7000);
+    splitArm = { sec: section || '', until: Date.now() + 7000 }; paintSplit();
+    splitTimer = setTimeout(() => { splitArm = null; paintSplit(); }, 7000);
     toast(`No ${qty} seats together there. Tap "Sit apart?" to split your party, or try fewer.`);
-  } else if (j.reason === 'none') toast(section === 'GA' ? 'The floor is sold out.' : qty > 1 ? `Not even apart: fewer than ${qty} seats are left there.` : 'Nothing left there. Try another price.');
+  } else if (j.reason === 'none') toast(section === 'GA' ? 'The floor is sold out.' : qty > 1 ? `Not even apart: fewer than ${qty} seats are left there.` : 'Nothing left there. Try another price.');   // (the list already leaves accessible spaces out of its counts)
   else fail(j);
 }
 async function releaseAll() {
   const ids = [...mine.keys()];
   if (!ids.length) return;
   mine.clear(); map.mine = new Set(); map.draw(); renderCart();
-  applyMine(await live('release', { seats: ids }));
+  const once = new Set(), send = ids.filter((id) => { const i = map.info(id); if (!i.suite) return true; if (once.has(i.section)) return false; once.add(i.section); return true; });   // one seat stands for its whole suite
+  applyMine(await live('release', { seats: send }));
   toast(`${plural(ids.length, 'ticket', 'tickets')} released`);
 }
 async function checkout() {
@@ -333,9 +360,9 @@ function ticketActions(t) {
   if (t.state === 'valid') return `<div class="tk-row"><button class="btn sm" data-act="transfer" data-seat="${t.id}">Transfer</button><button class="btn sm" data-act="resell" data-seat="${t.id}">Resell for $${t.price}</button></div>`;
   return '';
 }
-const ticketCard = (t) => `<article class="ticket${t.state === 'past' || t.state === 'gone' ? ' void' : ''}" aria-label="Demo ticket: ${esc(t.ga ? 'GA Floor, standing' : `${t.sectionName}, row ${t.row}, seat ${t.num}`)}">
+const ticketCard = (t) => `<article class="ticket${t.state === 'past' || t.state === 'gone' ? ' void' : ''}" aria-label="Demo ticket: ${esc(t.ga ? 'GA Floor, standing' : t.suite ? `${t.sectionName}, seat ${t.num}` : `${t.sectionName}, row ${t.row}, seat ${t.num}`)}">
   <div class="main"><b>${EVENT.artist}</b><small>${EVENT.tour}</small><small>${EVENT.where} · demo ticket</small>
-    <div class="seatline">${t.ga ? '<div>Floor<strong>GA</strong></div><div>Spot<strong>Standing</strong></div>' : `<div>Sec<strong>${esc(t.section)}</strong></div><div>Row<strong>${esc(t.row)}</strong></div><div>Seat<strong>${t.num}</strong></div>`}<div>Price<strong>$${t.price}</strong></div></div></div>
+    <div class="seatline">${t.ga ? '<div>Floor<strong>GA</strong></div><div>Spot<strong>Standing</strong></div>' : t.suite ? `<div>Suite<strong>${esc(String(t.section).slice(1))}</strong></div><div>Seat<strong>${t.num}</strong></div>` : `<div>Sec<strong>${esc(t.section)}</strong></div><div>Row<strong>${esc(t.row)}</strong></div><div>Seat<strong>${t.num}</strong></div>`}<div>Price<strong>$${t.price}</strong></div></div></div>
   <div class="stub"><div class="bars" aria-hidden="true" style="background:${bars(t.rot || t.code)}"></div><code>${esc(t.rot || t.code)}</code>${t.rot ? '<small>changes every 15 s</small>' : ''}</div>${ticketActions(t)}</article>`;
 function renderTickets() {
   $('#tickets').innerHTML = tickets.length ? tickets.map(ticketCard).join('')
@@ -413,20 +440,20 @@ function renderPrices() { // the card beside the map, the price chips and the he
   $('#price-range').textContent = `$${Math.min(...lo)} to $${Math.max(...hi)}`;
 }
 function renderList() {
-  const rows = venue.sections.map((s, si) => ({ s, si, left: map.avail[si] }))
+  const rows = venue.sections.map((s, si) => ({ s, si, left: accOn ? map.avail[si] : map.avail[si] - map.accAvail[si], accLeft: map.accAvail[si] }))
     .filter((r) => !tiersOn || tiersOn.has(r.s.tier)).sort((a, b) => (a.left < qty) - (b.left < qty) || (a.left < 1) - (b.left < 1) || a.s.tier - b.s.tier || a.si - b.si);   // sections you can buy from first, sold-out ones last
   if (accOn) { // accessible spaces are picked on the map, one by one
     $('#listbox').innerHTML = rows.filter((r) => map.accAvail[r.si] > 0).map(({ s, si }) => `<div class="sec-row">
-    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${esc(s.level)} · $${venue.tiers[s.tier].price}<span class="left-sm"> · ${map.accAvail[si]} accessible left</span></small></div>
+    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${esc(s.level)} · ${(([a, b]) => (a === b ? '$' + a : `$${a} to $${b}`))(secPrice(si))}<span class="left-sm"> · ${map.accAvail[si]} accessible left</span></small></div>
     <span class="left">${map.accAvail[si]} accessible left</span>
     <button class="btn" data-view="${si}" aria-label="Show the accessible spaces in ${esc(s.name)} on the map">Show on map</button></div>`).join('')
       || '<div class="empty"><b>No accessible spaces left</b>They are all taken for this show.</div>';
     return;
   }
-  $('#listbox').innerHTML = rows.map(({ s, si, left }) => `<div class="sec-row${left < qty ? ' gone' : ''}">
-    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : s.suite ? `${s.rows[0].count} seats, sold whole` : esc(s.level)} · ${(([a, b]) => (a === b ? '$' + a : `$${a} to $${b}`))(secPrice(si))}${demand(si) > 1 && left ? ' · In demand' : ''}${left >= qty ? `<span class="left-sm"> · ${num(left)} left</span>` : ''}</small></div>
+  $('#listbox').innerHTML = rows.map(({ s, si, left, accLeft }) => `<div class="sec-row${left < qty ? ' gone' : ''}">
+    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : s.suite ? `${s.rows[0].count} seats, sold whole` : esc(s.level)} · ${(([a, b]) => (a === b ? '$' + a : `$${a} to $${b}`))(secPrice(si))}${demand(si) > 1 && left ? ' · In demand' : ''}${left >= qty ? `<span class="left-sm"> · ${num(left)} left</span>` : ''}${!left && accLeft ? ' · accessible spaces only' : ''}</small></div>
     <span class="left">${left >= qty ? num(left) + ' left' : ''}</span>
-    <button class="btn" data-sec="${esc(s.id)}" ${(s.suite ? !left : left < qty) ? 'disabled' : ''} aria-label="Hold the best ${qty} in ${esc(s.name)}, $${venue.tiers[s.tier].price} each">${s.suite ? (left ? 'Hold suite' : 'Taken') : !left ? 'Sold out' : left < qty ? `Only ${left} left` : 'Hold ' + qty}</button></div>`).join('')
+    <button class="btn" data-sec="${esc(s.id)}" ${(s.suite ? !left : left < qty) ? 'disabled' : ''} aria-label="Hold the best ${qty} in ${esc(s.name)}, $${venue.tiers[s.tier].price} each">${s.suite ? (left ? 'Hold suite' : 'Taken') : !left ? (accLeft ? 'Accessible only' : 'Sold out') : left < qty ? `Only ${left} left` : splitOn(s.id) ? 'Sit apart?' : 'Hold ' + qty}</button></div>`).join('')
     || '<div class="empty"><b>No sections at that price</b>Turn a price back on above.</div>';
 }
 function showMap() { $('#listbox').hidden = true; $('#mapbox').hidden = false; $('#view-map').setAttribute('aria-pressed', 'true'); $('#view-list').setAttribute('aria-pressed', 'false'); }
@@ -502,6 +529,7 @@ async function livePair() {
   const rev = [...ids].reverse();
   const [a, b] = await Promise.all([ask(pairTokens[0], 'hold', ids), ask(pairTokens[1], 'hold', rev)]);
   if (a.reason === 'session' || b.reason === 'session') { pairTokens = null; throw new Error('session'); }
+  if (a.reason === 'queue' || b.reason === 'queue') throw tell('The two test buyers are in the waiting room, like everyone at doors. Try again in about 25 seconds.');
   await Promise.all([a.ok && ask(pairTokens[0], 'release', ids), b.ok && ask(pairTokens[1], 'release', ids)]);
   const names = ids.map((id, k) => `  ${k + 1} = ${shortSeat(map.info(id))}`).join('\n');
   const line = (n, j, order) => `Buyer ${n} asked for seats ${order.map((id) => ids.indexOf(id) + 1).join(' ')}  ->  ${j.ok ? 'held all four' : j.reason === 'taken' ? 'just missed it' : j.reason || 'no reply'}  (${j.ms} ms)`;
@@ -588,7 +616,7 @@ function tip(h, x, y) {
     const s = venue.sections[h.section];
     const left = accOn && !s.ga && !s.suite ? map.accAvail[h.section] : map.avail[h.section];
     const [lo, hi] = secPrice(h.section);
-    t.innerHTML = `${esc(s.name)} · ${lo === hi ? '$' + lo : `$${lo} to $${hi}`}${demand(h.section) > 1 ? ' · In demand' : ''}<small>${s.suite ? (mine.has(s.rows[0].first) ? 'Yours. Click to let it go.' : left ? `${s.rows[0].count} seats, sold whole · $${num(s.rows[0].count * map.info(s.rows[0].first).price)} · click to hold` : 'Taken') : !left ? (accOn && !s.ga ? 'No accessible spaces left' : 'Sold out') : s.ga ? `Standing · ${num(left)} left · click to hold ${qty}` : accOn ? plural(left, 'accessible space', 'accessible spaces') + ' left' : num(left) + ' available'}</small>`;
+    t.innerHTML = `${esc(s.name)} · ${lo === hi ? '$' + lo : `$${lo} to $${hi}`}${demand(h.section) > 1 ? ' · In demand' : ''}<small>${s.suite ? (mine.has(s.rows[0].first) ? 'Yours. Click to let it go.' : left ? `${s.rows[0].count} seats, sold whole · $${num(s.rows[0].count * map.info(s.rows[0].first).price)} · click to hold` : 'Taken') : !left ? (accOn && !s.ga ? 'No accessible spaces left' : 'Sold out') : s.ga ? `Standing · ${num(left)} left · click to hold ${qty}` : accOn ? plural(left, 'accessible space', 'accessible spaces') + ' left' : `${num(left - map.accAvail[h.section])} available${map.accAvail[h.section] ? ` · ${map.accAvail[h.section]} accessible` : ''}`}</small>`;
   }
   t.hidden = false;
   const half = t.offsetWidth / 2 + 8, below = y - t.offsetHeight - 22 < 0;      // keep it inside the window

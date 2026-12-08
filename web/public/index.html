@@ -123,7 +123,15 @@
             <span><i class="dot off"></i>Taken</span>
             <span><i class="dot mine"></i>Yours</span>
             <span><i class="dot sq"><svg viewBox="-1 -1 2 2" width="11" height="11" aria-hidden="true"><circle cx="-.15" cy="-.62" r=".17" fill="currentColor"/><path d="M-.15-.4V.1H.35L.5.55M-.15-.15H.25M.295.444A.42.42 0 0 1-.495.156" fill="none" stroke="currentColor" stroke-width=".17" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Accessible</span>
-            <span><i class="dot ga"></i>Floor: standing</span>
+            <span class="lg-wide"><i class="dot suite"></i>Suite</span>
+            <span id="lg-resale" hidden><i class="dot ring"></i>Resale</span>
+            <span class="lg-wide"><i class="dot ga"></i>Floor: standing</span>
+          </div>
+          <div class="waitroom" id="waitroom" role="status" aria-live="polite" hidden>
+            <div class="wr-card"><b>You are in the waiting room</b>
+              <p><span id="wr-ahead">0</span> people ahead of you</p>
+              <div class="wr-bar"><i id="wr-fill"></i></div>
+              <small id="wr-eta"></small></div>
           </div>
           <div class="tip" id="tip" hidden></div>
         </div>
