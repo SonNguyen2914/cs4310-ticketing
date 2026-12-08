@@ -16,6 +16,7 @@ let token = store.get('gf-token', null);
 let tickets = store.get('gf-tickets-sphere', []);
 const mine = new Map();           // seat -> expiresAt (server clock)
 const pending = new Set();
+let alone = [];                   // seats this order would leave on their own (from the server)
 let skew = 0, round = 0, phase = 'starting', resetAt = 0, online = false, maxSeats = 8;
 let qty = 2, tiersOn = null, accOn = false;
 
@@ -62,6 +63,7 @@ function fail(j) {
 function applyMine(j) {
   if (!Array.isArray(j.held)) return;
   mine.clear(); for (const h of j.held) mine.set(h.seat, h.expiresAt);
+  alone = Array.isArray(j.alone) ? j.alone : [];
   if (j.now) skew = j.now - Date.now();
   if (j.expired && j.expired.length) toast(j.expired.length === 1 ? 'Your hold ran out. That seat is back on sale.' : `Your hold ran out. ${j.expired.length} seats are back on sale.`);
   map.mine = new Set(mine.keys()); map.draw(); renderCart();
@@ -75,7 +77,7 @@ function banner() {
   const left = Math.max(0, Math.ceil((resetAt - (Date.now() + skew)) / 1000));
   let msg = '';
   if (!online) msg = 'The box office is offline right now. You can still look around.';
-  else if (phase === 'soldout') msg = resetAt ? `Sold out. A new show goes on sale in 0:${String(Math.min(59, left)).padStart(2, '0')}.` : 'Sold out. Every ticket for this show is gone.';
+  else if (phase === 'soldout') msg = resetAt ? `Sold out. Every ticket for this show is gone. A new show goes on sale in 0:${String(Math.min(59, left)).padStart(2, '0')}.` : 'Sold out. Every ticket for this show is gone.';
   else if (phase === 'starting') msg = 'A new show is going on sale…';
   b.hidden = !msg; b.textContent = msg; b.classList.toggle('warn', !online);
   if (map) liveBar();
@@ -211,6 +213,12 @@ async function checkout() {
   const btn = $('#checkout'); busy(btn, true);
   const j = await live('checkout', {});
   busy(btn, false);
+  if (!j.ok && j.reason === 'alone') { // the lone-seat rule: show which seat, and where
+    applyMine(j);
+    if (alone.length) { showMap(); map.zoomToSeats(alone); map.pulse(alone); }
+    toast(alone.length === 1 ? `That would leave ${shortSeat(map.info(alone[0]))} on its own. Add it, or move over by one.` : `That would leave ${alone.length} single seats on their own. Add them, or move over by one.`);
+    return;
+  }
   if (!j.ok) return fail(j);
   const got = (j.tickets || []).map((t) => ({ ...map.info(t.seat), code: t.code, round: t.round, at: Date.now() }));
   applyMine(j);
@@ -235,6 +243,9 @@ function renderCart() {
       <span class="price">$${i.price}</span><button class="rm" data-rm="${id}" aria-label="Remove ${esc(longSeat(i))}">✕</button></li>`;
   }).join('');
   $('#cart-count').textContent = plural(ids.length, 'ticket', 'tickets');
+  const w = $('#cart-warn');
+  w.hidden = !alone.length;
+  if (alone.length) w.textContent = `This leaves ${alone.map((id) => { const i = map.info(id); return `Row ${i.row} seat ${i.num}`; }).join(', ')} on ${alone.length === 1 ? 'its' : 'their'} own. Add ${alone.length === 1 ? 'it' : 'them'}, or move over by one, before you check out.`;
   $('#cart-total').textContent = $('#cart-total-top').textContent = '$' + num(total);
   tickTimer();
 }

@@ -64,9 +64,7 @@ function createGateway(opts = {}) {
   const PORT = Number(opts.serverPort || env.TICKET_SERVER_PORT || 5555);
   const HOLD_MS = Number(opts.holdMs || env.HOLD_MS || 300000);
   const ROUND_MAX_MS = Number(env.ROUND_MAX_MS || 12 * 3600e3);   // a sale that never sells out still restarts
-  const SOLDOUT_IDLE_MS = Number(env.SOLDOUT_IDLE_MS || 10 * 60e3);   // a sold-out show stays sold out until nobody has been here this long
-  const SOLDOUT_MAX_MS = Number(env.SOLDOUT_MAX_MS || 6 * 3600e3);    // ... or this long, whoever is watching
-  let soldAt = 0;
+  const SOLDOUT_WAIT_MS = Number(env.SOLDOUT_WAIT_MS || 15000);   // a sold-out show stays on screen this long, counting down, then the next one opens
   const MAX_SEATS = 8;                   // per visitor, held at once
   const MAX_HELD_PER_IP = 400;           // a whole class behind one campus address still fits
   const ORIGINS = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -95,6 +93,8 @@ function createGateway(opts = {}) {
     }
   }
   const seatDist = (id) => dist[id];
+  const rowOf = new Int32Array(N).fill(-1);
+  rows.forEach((r, ri) => { for (let i = 0; i < r.count; i++) rowOf[r.first + i] = ri; });
   const accSet = new Set(venue.acc || []);   // accessible spaces: never handed out by "best available" or taken by bot shoppers
 
   let proc = null, pool = [], mapConn = null, botConn = null, rr = 0;
@@ -174,13 +174,16 @@ function createGateway(opts = {}) {
       const want = sr >= 1 ? 1 : Math.min(0.98, Math.max(0.05, sr + (0.5 - r.frac) * 0.4 - under));
       let i = 0;
       while (i < r.count) {
-        const run = want >= 1 ? 8 : 1 + rnd(6);
-        if (want >= 1 || Math.random() < want) {
+        let run = want >= 1 ? 8 : 1 + rnd(6);
+        if (r.count - i - run === 1) run++;                        // never leave the last seat of a row on its own
+        let sellIt = want >= 1 || Math.random() < want;
+        if (!sellIt && run === 1) { if (i + 2 <= r.count) run = 2; else sellIt = true; }   // an unsold gap is at least two seats
+        if (sellIt) {
           const ids = [];
           for (let k = i; k < Math.min(r.count, i + run); k++) if (want >= 1 || !accSet.has(r.first + k) || Math.random() < 0.35) ids.push(r.first + k);
           if (ids.length) sell(ids);
         }
-        i += run + (want < 1 && Math.random() < 0.3 ? 1 : 0);
+        i += run;
       }
     }
     if (ga) { // most of the floor is gone before doors
@@ -230,13 +233,13 @@ function createGateway(opts = {}) {
       }
       if (++tickN % 5 === 0) await refreshCounts();
       const now = Date.now();
-      const watching = streams.size > 0 || now - lastActivity < SOLDOUT_IDLE_MS;
+      const watching = streams.size > 0 || now - lastActivity < 10 * 60e3;
       if (phase === 'onsale' && cur.indexOf('F') < 0 && cur.indexOf('H') < 0) {
-        phase = 'soldout'; soldAt = now; resetAt = 0;       // every ticket is sold: the show stays sold out in front of whoever is here
+        phase = 'soldout'; resetAt = now + SOLDOUT_WAIT_MS;   // every ticket is sold: count down, then open the next show
         await refreshCounts();
         broadcast('round', snapshotLite());
-      } else if (phase === 'soldout' ? (!watching || now - soldAt > SOLDOUT_MAX_MS) : (now - roundStart > ROUND_MAX_MS && holds.size === 0 && !watching)) {
-        await newRound(true);                               // the next show opens only once the house is empty
+      } else if (phase === 'soldout' ? now >= resetAt : (now - roundStart > ROUND_MAX_MS && holds.size === 0 && !watching)) {
+        await newRound(true);
       } else if (phase === 'onsale' && now >= nextBot) {
         // An on-sale rush: about a dozen shoppers a second when doors open (or when the first
         // visitor shows up), easing over a few minutes to a steady two or three a second.
@@ -280,6 +283,30 @@ function createGateway(opts = {}) {
     const verb = Math.random() < 0.82 ? 'CONFIRM' : 'CANCEL';
     await Promise.all(pick.map((id) => botCmd(`${verb} ${id} ${cid}`)));
   }
+  // The lone-seat rule. Taking `taken` (a Set of seat ids, this buyer's whole order) must not leave a
+  // single free seat stranded beside it, with a taken seat or the aisle on its other side, when the
+  // same number of seats could have been taken from that stretch without stranding one. A stretch
+  // exactly one seat longer than the order has no such choice, so it is allowed. Returns the seats
+  // that would be left alone. Accessible spaces and the floor are outside the rule.
+  function loneSeats(taken) {
+    const out = [];
+    for (const id of taken) {
+      const ri = rowOf[id];
+      if (ri < 0) continue;
+      const lo = rows[ri].first, hi = lo + rows[ri].count - 1;
+      const open = (x) => x >= lo && x <= hi && cur[x] === 'F' && !accSet.has(x) && !taken.has(x);
+      const wasOpen = (x) => x >= lo && x <= hi && !accSet.has(x) && (cur[x] === 'F' || taken.has(x));
+      for (const nb of [id - 1, id + 1]) {
+        if (!open(nb) || open(nb + (nb - id)) || out.includes(nb)) continue;
+        let a = nb, b = nb, n = 0;
+        while (wasOpen(a - 1)) a--;
+        while (wasOpen(b + 1)) b++;
+        for (let x = a; x <= b; x++) if (taken.has(x)) n++;
+        if (b - a + 1 - n !== 1) out.push(nb);
+      }
+    }
+    return out;
+  }
   // Best block of n neighbours that MAP says are free. `spread` > 1 picks at random among the best few.
   function pickBlock(n, tiers, section, spread = 1, skip = null) {
     if (ga && (section === ga.section || (!section && tiers && tiers.length === 1 && tiers[0] === ga.tier))) {
@@ -298,12 +325,24 @@ function createGateway(opts = {}) {
           if (cur[id] !== 'F' || accSet.has(id) || (skip && skip.has(id))) { ok = false; i += k; break; }
           d += seatDist(id);
         }
-        if (ok) cands.push({ first: r.first + i, score: d / n });
+        if (!ok) continue;
+        const s0 = r.first + i, lo = r.first, hi = r.first + r.count - 1;
+        const open = (x) => x >= lo && x <= hi && cur[x] === 'F' && !accSet.has(x) && !(skip && skip.has(x));
+        const L1 = open(s0 - 1), R1 = open(s0 + n);
+        let strand = (L1 && !open(s0 - 2)) || (R1 && !open(s0 + n + 1));
+        if (strand) { // unless this stretch is exactly one seat longer than the block: then one is left whatever we do
+          let a = s0, b = s0 + n - 1;
+          while (open(a - 1)) a--;
+          while (open(b + 1)) b++;
+          if (b - a + 1 - n === 1) strand = false;
+        }
+        cands.push({ first: s0, score: d / n - (L1 && R1 ? 0 : 3), strand });
       }
     }
     if (!cands.length) return null;
-    cands.sort((a, b) => a.score - b.score);
-    const c = cands[rnd(Math.min(spread, cands.length))];
+    const tidy = cands.filter((c) => !c.strand), pool = tidy.length ? tidy : cands;   // strand a seat only when nothing else is left
+    pool.sort((a, b) => a.score - b.score);
+    const c = pool[rnd(Math.min(spread, pool.length))];
     return Array.from({ length: n }, (_, k) => c.first + k);
   }
 
@@ -364,6 +403,7 @@ function createGateway(opts = {}) {
   const mine = (s) => ({
     held: [...s.held].map(([seat, expiresAt]) => ({ seat, expiresAt })),
     expired: s.expired.splice(0), round, now: Date.now(),
+    alone: loneSeats(new Set(s.held.keys())),
   });
   const code = (seat, cid) => {
     const h = crypto.createHmac('sha256', SECRET).update(`${round}:${seat}:${cid}`).digest();
@@ -466,6 +506,8 @@ function createGateway(opts = {}) {
         return true;
       }
       if (route === 'checkout') {
+        const alone = loneSeats(new Set(s.held.keys()));
+        if (alone.length) { send(res, 200, { ok: false, reason: 'alone', ...mine(s) }); return true; }
         const tickets = [], lost = [];
         for (const seat of [...s.held.keys()]) {
           const r = await cmd(`CONFIRM ${seat} ${s.cid}`);
