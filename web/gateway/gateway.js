@@ -73,7 +73,7 @@ function createGateway(opts = {}) {
   const ROUND_MAX_MS = Number(env.ROUND_MAX_MS || 12 * 3600e3);   // a sale that never sells out still restarts
   const SOLDOUT_WAIT_MS = Number(env.SOLDOUT_WAIT_MS || 15000);   // a sold-out show stays on screen this long, counting down, then the next one opens
   const QUEUE_RUSH_MS = Number(env.QUEUE_RUSH_MS || 90e3);   // the waiting room is open for this long after doors
-  const QUEUE_RATE = 100;                // people let in from the waiting room each second
+  const QUEUE_RATE = 250;                // people let in from the waiting room each second: the longest wait is 10 s
   const MAX_SEATS = 8;                   // per visitor, held at once
   const MAX_HELD_PER_IP = 400;           // a whole class behind one campus address still fits
   const ORIGINS = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -430,7 +430,7 @@ function createGateway(opts = {}) {
   }
   const sessBuckets = new Map();
   // The waiting room. Whoever arrives while the doors rush is on gets a random place in a line of
-  // (simulated) buyers, and the line is let in at QUEUE_RATE a second: 10 to 25 seconds. Until
+  // (simulated) buyers, and the line is let in at QUEUE_RATE a second: 4 to 10 seconds. Until
   // then they can watch the sale but not hold or buy. After the rush, visitors walk straight in.
   function seen() { // a visitor is here: if the house was empty, doors open again with a new rush
     const now = Date.now();

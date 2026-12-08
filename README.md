@@ -313,8 +313,8 @@ per row are approximate, prices are made up, and the page says it is a demo.
   bought as one `GROUP` of 12; a suite is an order on its own (23 is the
   published count, 12 seats each is ours).
   *Waiting room:* whoever arrives in the first 90 s after doors gets a random
-  place in a line of 1,000 to 2,500 simulated buyers, let in at 100 a second
-  (10 to 25 s); until then holds and purchases are refused.
+  place in a line of 1,000 to 2,500 simulated buyers, let in at 250 a second
+  (4 to 10 s); until then holds and purchases are refused.
   *Sold out:* a show sells every ticket, counts down 15 s, then the next opens.
 - **Prices** (page only, no payment anywhere). Each row has an all-in list
   price in `venue.json` (front rows more, back rows less, limited-view rows

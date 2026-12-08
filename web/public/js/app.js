@@ -561,7 +561,7 @@ async function livePair() {
   const rev = [...ids].reverse();
   const [a, b] = await Promise.all([ask(pairTokens[0], 'hold', ids), ask(pairTokens[1], 'hold', rev)]);
   if (a.reason === 'session' || b.reason === 'session') { pairTokens = null; throw new Error('session'); }
-  if (a.reason === 'queue' || b.reason === 'queue') throw tell('The two test buyers are in the waiting room, like everyone at doors. Try again in about 25 seconds.');
+  if (a.reason === 'queue' || b.reason === 'queue') throw tell('The two test buyers are in the waiting room, like everyone at doors. Try again in about 10 seconds.');
   await Promise.all([a.ok && ask(pairTokens[0], 'release', ids), b.ok && ask(pairTokens[1], 'release', ids)]);
   const names = ids.map((id, k) => `  ${k + 1} = ${shortSeat(map.info(id))}`).join('\n');
   const line = (n, j, order) => `Buyer ${n} asked for seats ${order.map((id) => ids.indexOf(id) + 1).join(' ')}  ->  ${j.ok ? 'held all four' : j.reason === 'taken' ? 'just missed it' : j.reason || 'no reply'}  (${j.ms} ms)`;
