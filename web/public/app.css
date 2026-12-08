@@ -155,12 +155,12 @@ main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 40px; }
 .mapbox canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -3px; }
 .mapbox canvas:active { cursor: grabbing; }
 .mapbox.rush { height: max(300px, min(clamp(360px, calc(100dvh - 300px), 820px), var(--fit-h, 9999px))); }
-.zoom { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; background: var(--raised); box-shadow: var(--shadow); }
+.zoom { position: absolute; bottom: 12px; right: 12px;   /* the bottom corners of the half circle are empty; the top right is section 411 */ display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; background: var(--raised); box-shadow: var(--shadow); }
 .zoom button { width: 38px; height: 38px; border: 0; background: none; font-size: 19px; display: grid; place-items: center; }
 .zoom button + button { border-top: 1px solid var(--line); }
 .zoom button:hover { background: var(--bg); }
 .legend { position: absolute; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--muted);
-  background: color-mix(in srgb, var(--raised) 88%, transparent); backdrop-filter: blur(8px); border: 1px solid var(--line); max-width: calc(100% - 24px); }
+  background: color-mix(in srgb, var(--raised) 88%, transparent); backdrop-filter: blur(8px); border: 1px solid var(--line); max-width: calc(100% - 76px); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .livebar { position: absolute; left: 12px; top: 12px; max-width: calc(100% - 84px); display: flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; pointer-events: none;
   background: color-mix(in srgb, var(--raised) 88%, transparent); backdrop-filter: blur(8px); border: 1px solid var(--line); }
@@ -347,7 +347,10 @@ dialog::backdrop { background: rgba(8, 9, 12, .55); backdrop-filter: blur(3px); 
   .chips { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 22px; }
   /* keep the whole map and its legend above the browser's bottom bar */
   .mapbox { height: max(340px, min(clamp(300px, calc(100dvh - 384px), 620px), var(--fit-h, 9999px))); }
-  .legend { right: 12px; justify-content: center; flex-wrap: nowrap; gap: 10px; }
+  .legend { right: 12px; max-width: none; justify-content: center; flex-wrap: nowrap; gap: 10px; }
+  .zoom { bottom: 56px; flex-direction: row; }   /* a row tucks under the curve of the bowl, clear of the sections */
+  .zoom button { width: 36px; height: 34px; }
+  .zoom button + button { border-top: 0; border-left: 1px solid var(--line); }
   .legend .lg-wide { display: none; }
   .chips .chip { flex: none; }
 }
