@@ -32,7 +32,7 @@
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 500 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+body { margin: 0; touch-action: manipulation; background: var(--bg);   /* no double-tap zoom: quick taps on + and − must not zoom the page */ color: var(--ink); font: 500 15px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
 h1, h2, p { margin: 0; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }

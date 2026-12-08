@@ -200,7 +200,7 @@ async function buyResale(id) { // a ticket another buyer listed: first tap shows
   const j = await live('buy', { seat: id });
   if (!j.ok) { toast('Someone else just bought that resale ticket.'); return; }
   const t = { ...info, price: j.price, code: j.ticket.code, round: j.ticket.round, at: Date.now(), state: 'valid' };
-  tickets = [t, ...tickets].slice(0, 60); store.set('gf-tickets-sphere', tickets); renderTickets();
+  tickets = [t, ...tickets].slice(0, 60); saveTickets(); renderTickets();
   toast(`Bought: ${shortSeat(info)} · $${j.price}. It is in My tickets.`);
 }
 async function onSeat(id, how) {
@@ -256,6 +256,11 @@ async function bestAccessible(section, btn) { // nearest-priced run of free whee
     showMap(); map.zoomToSeats(pick); toast(`${plural(pick.length, 'accessible space', 'accessible spaces')} held: Sec ${i.section}, Row ${i.row}`);
   } else if (j.reason === 'taken') { applyMine(j); toast('Just missed them. Try again.'); } else fail(j);
 }
+function splitWhere(ids) { // "Sec 208, rows 4, 13 and 14": each section once, its rows in order
+  const by = new Map();
+  for (const id of ids) { const q = map.info(id); if (!by.has(q.section)) by.set(q.section, new Set()); by.get(q.section).add(Number(q.row)); }
+  return [...by].map(([sec, rows]) => { const r = [...rows].sort((x, y) => x - y); return `Sec ${sec}, ${r.length === 1 ? 'row ' + r[0] : 'rows ' + r.slice(0, -1).join(', ') + ' and ' + r[r.length - 1]}`; }).join('; ');
+}
 let splitArm = null, splitTimer = 0;     // {sec, until}: which "best available" button is offering to split the party
 const splitOn = (sec) => !!splitArm && splitArm.sec === (sec || '') && Date.now() < splitArm.until;
 function paintSplit() { $('#best').textContent = splitOn('') ? 'Sit apart?' : 'Best available'; if (!$('#listbox').hidden) renderList(); }
@@ -272,7 +277,7 @@ async function best(section, btn = $('#best')) {
     applyMine(j);
     const i = map.info(j.seats[0]);
     if (i.ga) toast(`${plural(j.seats.length, 'GA Floor ticket', 'GA Floor tickets')} held`);
-    else { showMap(); map.zoomToSeats(j.seats); toast(j.split ? `${j.seats.length} seats held, not all together: ${[...new Set(j.seats.map((x) => { const q = map.info(x); return `Sec ${q.section} Row ${q.row}`; }))].join(', ')}` : `${plural(j.seats.length, 'seat', 'seats')} held: Sec ${i.section}, Row ${i.row}`); }
+    else { showMap(); map.zoomToSeats(j.seats); toast(j.split ? `${j.seats.length} seats held, not all together: ${splitWhere(j.seats)}` : `${plural(j.seats.length, 'seat', 'seats')} held: Sec ${i.section}, Row ${i.row}`); }
   } else if (j.reason === 'none' && qty > 1 && section !== 'GA' && !split) { // never split a party without asking
     splitArm = { sec: section || '', until: Date.now() + 7000 }; paintSplit();
     splitTimer = setTimeout(() => { splitArm = null; paintSplit(); }, 7000);
@@ -303,7 +308,7 @@ async function checkout() {
   const got = (j.tickets || []).map((t) => ({ ...map.info(t.seat), price: priceFor(t.seat), code: t.code, round: t.round, at: Date.now(), state: 'valid' }));
   applyMine(j);
   if (!got.length) { toast('Your hold ran out before checkout. Those seats are back on sale.'); return; }
-  tickets = [...got, ...tickets].slice(0, 60); store.set('gf-tickets-sphere', tickets); renderTickets();
+  tickets = [...got, ...tickets].slice(0, 60); saveTickets(); renderTickets();
   $('#done-sub').textContent = `${plural(got.length, 'demo ticket', 'demo tickets')} · ${EVENT.artist} · ${EVENT.tour}` + (j.lost && j.lost.length ? `. ${j.lost.length} seat${j.lost.length > 1 ? 's' : ''} ran out before you finished.` : '');
   $('#done-tickets').innerHTML = got.map(ticketCard).join('');
   $('#cart').classList.remove('open');
@@ -315,6 +320,7 @@ function renderCart() {
   const ids = [...mine.keys()].sort((a, b) => a - b), has = ids.length > 0;
   $('#cart-empty').hidden = has; $('#cart-full').hidden = !has;
   document.body.classList.toggle('has-cart', has);
+  map.focusY = has && window.innerWidth < 900 ? 0.3 : 0.5;   // on a phone the cart sheet covers the lower part of the map
   if (!has) { $('#cart').classList.remove('open'); return; }
   let total = 0;
   for (const id of ids) total += priceFor(id);
@@ -353,6 +359,25 @@ function tickTimer() {
 }
 
 /* ---------- tickets ---------- */
+// Several tabs may be open. The saved list is shared, so before saving, take in tickets another tab
+// added and drop ones cleared since; and when another tab saves, follow it. No tab can overwrite
+// the list with a stale copy.
+function adoptTickets() {
+  const stored = store.get('gf-tickets-sphere', []), cleared = store.get('gf-cleared', 0);
+  const key = (t) => `${t.round}:${t.id}`, have = new Set(tickets.map(key));
+  tickets = tickets.filter((t) => (t.at || 0) > cleared);
+  for (const t of stored) if (!have.has(key(t)) && (t.at || 0) > cleared) tickets.push(t);
+  tickets.sort((x, y) => (y.at || 0) - (x.at || 0));
+  tickets = tickets.slice(0, 60);
+}
+function saveTickets() { adoptTickets(); store.set('gf-tickets-sphere', tickets); }
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'gf-tickets-sphere' && e.key !== 'gf-cleared') return;
+  const before = tickets.length;
+  adoptTickets();                                   // merge, never replace: a tab with an older copy must not cost a ticket
+  if (store.get('gf-tickets-sphere', []).length < tickets.length) store.set('gf-tickets-sphere', tickets);
+  if (tickets.length !== before && $('#tickets')) renderTickets();
+});
 function bars(code) { // decorative stripes derived from the code
   let x = 0; const stops = [];
   for (const ch of code.replace('-', '')) { const w = 2 + (ch.charCodeAt(0) % 4), gap = 1 + (ch.charCodeAt(0) % 3); stops.push(`var(--ink) ${x}% ${x + w}%`, `transparent ${x + w}% ${x + w + gap}%`); x += w + gap; }
@@ -386,7 +411,7 @@ async function syncTickets() {
   const j = await live('tickets', { tickets: tickets.map((t) => ({ seat: t.id, code: t.code, round: t.round })) });
   if (j.ok) {
     j.tickets.forEach((q, k) => { const t = tickets[k]; if (!t || t.id !== q.seat) return; if (q.state === 'gone' && t.state !== 'gone') t.was = t.state; t.state = q.state; t.rot = q.rot; t.claim = q.claim; t.ask = q.price; });
-    store.set('gf-tickets-sphere', tickets); renderTickets();
+    saveTickets(); renderTickets();
   }
   syncTimer = setTimeout(syncTickets, j.ok ? Math.min(15000, (j.nextIn || 15000) + 300) : 15000);
 }
@@ -406,7 +431,7 @@ async function claimTicket(codeText) {
   const j = await live('claim', { claim: codeText });
   if (!j.ok) { toast('That transfer code is not valid any more.'); return; }
   const t = { ...map.info(j.ticket.seat), code: j.ticket.code, round: j.ticket.round, at: Date.now(), state: 'valid' };
-  tickets = [t, ...tickets].slice(0, 60); store.set('gf-tickets-sphere', tickets); renderTickets();
+  tickets = [t, ...tickets].slice(0, 60); saveTickets(); renderTickets();
   toast(`Ticket received: ${shortSeat(t)}.`);
 }
 let clearTimer = 0;
@@ -420,7 +445,7 @@ function armClear(on) {
 function clearTickets() {
   const b = $('#clear-tickets');
   if (!b.classList.contains('danger')) { armClear(true); return; }
-  tickets = []; store.set('gf-tickets-sphere', tickets); renderTickets();
+  store.set('gf-cleared', Date.now()); tickets = []; store.set('gf-tickets-sphere', []); renderTickets();
   toast('Tickets cleared from this browser.');
 }
 

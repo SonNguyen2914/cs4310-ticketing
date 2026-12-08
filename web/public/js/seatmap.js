@@ -45,6 +45,7 @@ export class SeatMap {
     this.avail = new Uint16Array(venue.sections.length);
     this.total = venue.sections.map((s) => s.rows.reduce((a, r) => a + r.count, 0));
     this.cursor = -1; this.hover = -1; this.hoverSec = -1;
+    this.focusY = 0.5;                     // where zoomToSeats puts the seats, as a share of the box height
     this.view = { k: 1, x: 0, y: 0 }; this.atFit = true; this.W = 0; this.H = 0;
     this.readTheme();
     this.bind();
@@ -144,7 +145,9 @@ export class SeatMap {
   }
   zoomToSeats(ids) {
     let x = 0, y = 0; for (const id of ids) { x += this.x[id]; y += this.y[id]; }
-    this.animateTo(this.viewFor(x / ids.length, y / ids.length, Math.max(this.view.k, 7.5 / this.R)));
+    const v = this.viewFor(x / ids.length, y / ids.length, Math.max(this.view.k, 7.5 / this.R));
+    v.y += (this.focusY - 0.5) * this.H;                 // when a sheet covers the bottom of the map, aim higher
+    this.animateTo(v);
   }
   animateTo(to, ms = 320) {
     to = this.legal(to);
