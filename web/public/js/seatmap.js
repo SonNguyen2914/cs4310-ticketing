@@ -184,6 +184,7 @@ export class SeatMap {
     g.fillText('STAGE', X(st.lx !== undefined ? st.lx : st.x + st.w / 2), Y(st.ly !== undefined ? st.ly : st.y + st.h / 2));
     if (v.mix) { // the sound desk at the back of the floor
       const m = v.mix.box;
+      path(v.mix.poly); g.fillStyle = '#fff'; g.globalAlpha = lum(rgb(c.shell)) > 0.4 ? 0.9 : 0.2; g.fill(); g.globalAlpha = 1;   // a lighter patch than the floor around it
       g.fillStyle = c.off; g.beginPath(); g.roundRect(X(m.x), Y(m.y), m.w * k, m.h * k, 2 * k); g.fill();
       if (m.w * k >= 22) { g.fillStyle = c.muted; g.font = `700 ${Math.max(7, Math.min(6.5 * k, 16))}px ${c.font}`; g.fillText('MIX', X(m.x + m.w / 2), Y(m.y + m.h / 2)); }
     }
