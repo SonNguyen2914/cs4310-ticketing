@@ -133,9 +133,9 @@ const NS = 48, stagePoly = [[r1(CX - SW), YC], [r1(CX + SW), YC]], frontEdge = [
 for (let j = NS; j >= 0; j--) { const t = -1 + (2 * j) / NS; stagePoly.push([r1(CX + SW * t), r1(front(t))]); frontEdge.push([r1(CX + (SW + 6) * t), r1(front(t) + 6)]); }
 const sy = stagePoly.map((q) => q[1]);
 const stage = { x: r1(CX - SW), y: YC, w: r1(2 * SW), h: r1(Math.max(...sy) - YC), poly: stagePoly, lx: CX, ly: r1(YC + 16) };
-const MB = (13 * Math.PI) / 180, MW = FR * 0.085, MY = r1(CY + FR * 0.74);   // mix notch: 13 degrees each side at the wall, narrowing to a flat front
+const MB = (20 * Math.PI) / 180, MW = FR * 0.15, MY = r1(CY + FR * 0.855);   // mix notch: wide and shallow, 20 degrees each side at the wall, slanting in to a shorter flat front
 const mixArc = Array.from({ length: 9 }, (_, j) => at(FR, Math.PI / 2 - MB + (2 * MB * j) / 8));
-const mix = { poly: [...mixArc, [r1(CX + MW), MY], [r1(CX - MW), MY]], box: { x: r1(CX - MW * 0.95), y: r1(MY + 7), w: r1(MW * 1.9), h: r1(FR * 0.14) } };
+const mix = { poly: [...mixArc, [r1(CX + MW), MY], [r1(CX - MW), MY]], box: { x: r1(CX - MW * 0.62), y: r1(MY + 2.5), w: r1(MW * 1.24), h: r1(FR * 0.105) } };
 const floorPoly = [];
 const arc = (a0, a1, n) => { for (let j = 0; j <= n; j++) floorPoly.push(at(FR, a0 + ((a1 - a0) * j) / n)); };
 arc(-EXTRA, Math.PI / 2 - MB - 0.02, 26);                              // from the left end of the straight edge, down the left side
