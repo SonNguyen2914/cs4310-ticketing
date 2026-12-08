@@ -1,6 +1,12 @@
-# Concert Ticketing Server (CS4310 Project 4 + Project 7 extension)
+# Concert Ticketing Server (CS4310 Project 4)
 
 Team: Son Nguyen, Craig, Ashley.
+
+This is a Project 4 submission. Its group-seat part (M5 to M7 below) borrows
+Project 7's deadlock material: the detector, lock ordering, trylock with
+backoff and a single global lock. It is not a Project 7 submission: there is
+no Banker's algorithm, and the measurements use Project 4's 8, 32 and 128
+clients.
 
 A TCP ticketing server where many clients reserve, confirm and cancel seats at
 the same time. Selling one seat twice is the failure. The project shows four
@@ -278,6 +284,22 @@ per row are approximate, prices are made up, and the page says it is a demo.
   starts a fresh broken or fixed build per request and runs `rushgen`
   (50,000 buyers, 20,000 tickets),
   `holdgen` or `groupgen` against it.
+- **Two buyers, the same four seats.** The first panel of the Engineering
+  drawer (also the "Two-buyer deadlock test" button under the map). Buyer A
+  asks for seats 1 2 3 4 and buyer B for 4 3 2 1 at the same instant.
+  `/api/run?demo=groups&pair=1` runs it on `server-watchdog` (deadlock) or
+  `server-lockorder` (one wins) with `groupgen -c 2 -n 4 -g 4 -r 1 -k 1`;
+  "This live sale" sends two real `GROUP` holds from two fresh visitor
+  sessions to the live server and releases the winner's seats.
+- **Bot buyers.** Before doors each section is sold down by how wanted it is
+  (middle of a level over its ends, 200s and 300s over 100s and 400s, front
+  rows first), and the most wanted sections sell out. During the sale bot
+  shoppers hold 1 to 6 seats with `RESERVE`/`GROUP`, wait, then `CONFIRM` (82%)
+  or `CANCEL`: about a dozen a second when a show opens, easing to two or
+  three. The page shows tickets left, seats in carts and each change.
+- **Accessible spaces.** 120 wheelchair spaces in the top row of 15 sections
+  (`acc` in `venue.json`). Bots and "best available" leave them alone; the
+  Accessible filter finds them.
 - **Venue.** `node web/tools/make-venue.js` writes `web/public/venue.json`
   (seat id = the server's seat number).
 
