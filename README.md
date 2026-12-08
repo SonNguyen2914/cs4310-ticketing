@@ -285,7 +285,7 @@ per row are approximate, prices are made up, and the page says it is a demo.
   (50,000 buyers, 20,276 tickets),
   `holdgen` or `groupgen` against it.
 - **Two buyers, the same four seats.** The first panel of the Engineering
-  drawer (also the "Two-buyer deadlock test" button under the map). Buyer A
+  drawer, opened from the On-sale rush page. Buyer A
   asks for seats 1 2 3 4 and buyer B for 4 3 2 1 at the same instant.
   `/api/run?demo=groups&pair=1` runs it on `server-watchdog` (deadlock) or
   `server-lockorder` (one wins) with `groupgen -c 2 -n 4 -g 4 -r 1 -k 1`;
