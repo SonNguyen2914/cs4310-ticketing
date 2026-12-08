@@ -23,7 +23,8 @@ let qty = 2, tiersOn = null, accOn = false;
 function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
   $('#toasts').append(t);
-  setTimeout(() => t.classList.add('out'), 3000); setTimeout(() => t.remove(), 3400);
+  const ms = Math.min(8000, Math.max(3000, msg.length * 65));
+  setTimeout(() => t.classList.add('out'), ms); setTimeout(() => t.remove(), ms + 400);
 }
 const say = (msg) => { $('#live').textContent = ''; setTimeout(() => { $('#live').textContent = msg; }, 30); };
 const busy = (btn, on) => { btn.classList.toggle('busy', on); btn.disabled = on; };
@@ -158,8 +159,34 @@ async function onSeat(id, how) {
     say(`${longSeat(info)}, held for you`);
   } else if (j.reason === 'taken') { map.setState(id, 'H'); applyMine(j); map.draw(); toast('Just missed it. Someone else got that seat.'); } else { map.draw(); fail(j); }
 }
+async function bestAccessible(section, btn) { // nearest-priced run of free wheelchair spaces side by side
+  const runs = [];
+  for (const r of map.rows) {
+    const sec = venue.sections[r.sec];
+    if (r.ga || (section && sec.id !== section) || (tiersOn && !tiersOn.has(sec.tier))) continue;
+    let run = [];
+    for (let i = 0; i <= r.count; i++) {
+      const id = r.first + i;
+      if (i < r.count && map.acc[id] && map.state[id] === 0 && !mine.has(id)) run.push(id);
+      else { if (run.length >= qty) runs.push({ ids: run.slice(0, qty), tier: sec.tier }); run = []; }
+    }
+  }
+  if (!runs.length) { toast(qty > 4 ? 'Accessible spaces come in groups of up to 4. Try fewer tickets.' : `No ${plural(qty, 'accessible space', 'accessible spaces together')} left at these prices.`); return; }
+  runs.sort((a, b) => a.tier - b.tier);
+  const pick = runs[0].ids;
+  if (mine.size + pick.length > maxSeats) { toast(`${maxSeats} tickets max per order.`); return; }
+  busy(btn, true);
+  const j = await live('hold', { seats: pick });
+  busy(btn, false);
+  if (j.ok) {
+    applyMine(j);
+    const i = map.info(pick[0]);
+    showMap(); map.zoomToSeats(pick); toast(`${plural(pick.length, 'accessible space', 'accessible spaces')} held: Sec ${i.section}, Row ${i.row}`);
+  } else if (j.reason === 'taken') { applyMine(j); toast('Just missed them. Try again.'); } else fail(j);
+}
 async function best(section, btn = $('#best')) {
   if (!online || phase !== 'onsale') { toast('The box office is not selling right now.'); return; }
+  if (accOn && section !== 'GA') return bestAccessible(section, btn);
   busy(btn, true);
   const j = await live('best', { n: qty, tiers: tiersOn ? [...tiersOn] : undefined, section });
   busy(btn, false);
@@ -268,7 +295,7 @@ function renderList() {
   $('#listbox').innerHTML = rows.map(({ s, left }) => `<div class="sec-row${left < qty ? ' gone' : ''}">
     <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : esc(s.level)} · $${venue.tiers[s.tier].price}${left ? `<span class="left-sm"> · ${num(left)} left</span>` : ''}</small></div>
     <span class="left">${left ? num(left) + ' left' : 'Sold out'}</span>
-    <button class="btn" data-sec="${esc(s.id)}" ${left < qty ? 'disabled' : ''} aria-label="Hold the best ${qty} in ${esc(s.name)}, $${venue.tiers[s.tier].price} each">${left ? 'Hold ' + qty : 'Sold out'}</button></div>`).join('')
+    <button class="btn" data-sec="${esc(s.id)}" ${left < qty ? 'disabled' : ''} aria-label="Hold the best ${qty} in ${esc(s.name)}, $${venue.tiers[s.tier].price} each">${!left ? 'Sold out' : left < qty ? `Only ${left} left` : 'Hold ' + qty}</button></div>`).join('')
     || '<div class="empty"><b>No sections at that price</b>Turn a price back on above.</div>';
 }
 function showMap() { $('#listbox').hidden = true; $('#mapbox').hidden = false; $('#view-map').setAttribute('aria-pressed', 'true'); $('#view-list').setAttribute('aria-pressed', 'false'); }
@@ -366,18 +393,22 @@ function tip(h, x, y) {
   if (!h) { t.hidden = true; return; }
   if (h.seat !== undefined) {
     const i = map.info(h.seat);
-    const note = mine.has(h.seat) ? 'Yours. Click to let it go.' : map.state[h.seat] !== 0 ? 'Taken' : i.acc ? 'Accessible seat' : '';
+    const note = mine.has(h.seat) ? 'Yours. Click to let it go.' : map.state[h.seat] !== 0 ? 'Taken' : i.acc ? 'Wheelchair accessible space' : '';
     t.innerHTML = `${esc(shortSeat(i))} · $${i.price}${note ? `<small>${note}</small>` : ''}`;
   } else {
     const s = venue.sections[h.section];
-    const left = map.avail[h.section];
-    t.innerHTML = `${esc(s.name)} · $${venue.tiers[s.tier].price}<small>${!left ? 'Sold out' : s.ga ? `Standing · ${num(left)} left · click to hold ${qty}` : num(left) + ' available'}</small>`;
+    const left = accOn && !s.ga ? map.accAvail[h.section] : map.avail[h.section];
+    t.innerHTML = `${esc(s.name)} · $${venue.tiers[s.tier].price}<small>${!left ? (accOn && !s.ga ? 'No accessible spaces left' : 'Sold out') : s.ga ? `Standing · ${num(left)} left · click to hold ${qty}` : accOn ? plural(left, 'accessible space', 'accessible spaces') + ' left' : num(left) + ' available'}</small>`;
   }
-  t.hidden = false; t.style.left = x + 'px'; t.style.top = y + 'px';
+  t.hidden = false;
+  const half = t.offsetWidth / 2 + 8, below = y - t.offsetHeight - 22 < 0;      // keep it inside the window
+  t.style.left = Math.max(half, Math.min(window.innerWidth - half, x)) + 'px';
+  t.style.top = (below ? y + t.offsetHeight + 34 : y) + 'px';
 }
 function setQty(n) {
   qty = Math.max(1, Math.min(maxSeats, n));
   $('#qty').textContent = qty === 1 ? '1 ticket' : qty + ' tickets';
+  $('#qty-minus').disabled = qty <= 1; $('#qty-plus').disabled = qty >= maxSeats;
   if (!$('#listbox').hidden) renderList();
 }
 
@@ -432,6 +463,7 @@ async function start() {
   $('#release-all').addEventListener('click', releaseAll);
   $('#clear-tickets').addEventListener('click', clearTickets);
   $('#done-close').addEventListener('click', () => $('#done').close());
+  $('#done').addEventListener('click', (e) => { if (e.target === $('#done')) $('#done').close(); });
   $('#rush-build').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) $$('#rush-build button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
   $('#rush-go').addEventListener('click', runRush);
   setupEng();

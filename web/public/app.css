@@ -119,6 +119,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 40px; }
 .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); background: var(--surface); border-radius: 11px; overflow: hidden; }
 .stepper button { width: 38px; height: 38px; border: 0; background: none; font-size: 18px; font-weight: 600; }
 .stepper button:hover { background: var(--bg); }
+.stepper button:disabled { opacity: .35; cursor: default; background: none; }
 .stepper output { min-width: 78px; text-align: center; font-weight: 700; font-size: 14px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 12px; font-weight: 700; font-size: 13px; }

@@ -83,20 +83,31 @@ export class SeatMap {
     this.dpr = Math.min(window.devicePixelRatio || 1, 3);
     this.W = r.width; this.H = r.height;
     this.c.width = Math.round(r.width * this.dpr); this.c.height = Math.round(r.height * this.dpr);
-    if (this.atFit) this.view = this.fitView(); else this.clamp();
+    if (this.atFit) this.view = this.fitView();
+    this.clamp();
     this.draw();
   }
+  legal(v) { // the nearest view that is inside the zoom limits and keeps the venue on screen
+    const f = this.fitView(), k = Math.max(f.k, Math.min(this.maxK(f), v.k));
+    const w = this.v.w * k, h = this.v.h * k, m = 60;
+    return {
+      k,
+      x: w <= this.W ? (this.W - w) / 2 : Math.min(m, Math.max(this.W - w - m, v.x)),
+      y: h <= this.H ? (this.H - h) / 2 : Math.min(m, Math.max(this.H - h - m, v.y)),
+    };
+  }
   clamp() {
-    const f = this.fitView(), v = this.view;
-    v.k = Math.max(f.k, Math.min(this.maxK(f), v.k));
-    const w = this.v.w * v.k, h = this.v.h * v.k, m = 60;
-    v.x = w <= this.W ? (this.W - w) / 2 : Math.min(m, Math.max(this.W - w - m, v.x));
-    v.y = h <= this.H ? (this.H - h) / 2 : Math.min(m, Math.max(this.H - h - m, v.y));
-    this.atFit = Math.abs(v.k - f.k) < 1e-3;
+    this.view = this.legal(this.view);
+    const fit = Math.abs(this.view.k - this.fitView().k) < 1e-3;
+    if (fit !== this.atFit || !this.touchSet) { // zoomed out: a swipe on the map scrolls the page. zoomed in: it pans the map
+      this.touchSet = true; this.c.style.touchAction = fit ? 'pan-y' : 'none';
+    }
+    this.atFit = fit;
   }
   zoomAt(sx, sy, k) {
     const v = this.view, wx = (sx - v.x) / v.k, wy = (sy - v.y) / v.k, f = this.fitView();
     k = Math.max(f.k, Math.min(this.maxK(f), k));   // limit the zoom first, or the point under the finger slides away at either end
+    this.anim = (this.anim || 0) + 1;
     v.k = k; v.x = sx - wx * k; v.y = sy - wy * k;
     this.clamp(); this.draw();
   }
@@ -127,9 +138,11 @@ export class SeatMap {
     this.animateTo(this.viewFor(x / ids.length, y / ids.length, Math.max(this.view.k, 7.5 / this.R)));
   }
   animateTo(to, ms = 320) {
-    const from = { ...this.view }, t0 = performance.now();
+    to = this.legal(to);
+    const from = { ...this.view }, t0 = performance.now(), run = this.anim = (this.anim || 0) + 1;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
     const step = () => {
+      if (run !== this.anim) return;                       // a newer move or a drag took over
       const t = ms ? Math.min(1, (performance.now() - t0) / ms) : 1, e = 1 - Math.pow(1 - t, 3);
       this.view = { k: from.k + (to.k - from.k) * e, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
       if (t === 1) this.clamp();
@@ -354,7 +367,7 @@ export class SeatMap {
       } else if (drag) {
         const dx = p[0] - drag.x, dy = p[1] - drag.y;
         if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; this.setHover(-1, -1, e); }
-        if (drag.moved) { this.view.x = drag.vx + dx; this.view.y = drag.vy + dy; this.clamp(); this.draw(); }
+        if (drag.moved) { this.anim = (this.anim || 0) + 1; this.view.x = drag.vx + dx; this.view.y = drag.vy + dy; this.clamp(); this.draw(); }
       } else if (e.pointerType === 'mouse') this.hoverAt(p, e);
     });
     const up = (e) => {
@@ -366,10 +379,11 @@ export class SeatMap {
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     c.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.setHover(-1, -1, e); });
     c.addEventListener('wheel', (e) => {
+      if (this.atFit && e.deltaY > 0 && !e.ctrlKey) return;   // nothing left to zoom out of: the page scrolls
       e.preventDefault(); const [x, y] = pos(e);
       this.zoomAt(x, y, this.view.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0018)));
+      this.hoverAt([x, y], e);
     }, { passive: false });
-    c.addEventListener('dblclick', (e) => { const [x, y] = pos(e); this.animateTo(this.viewFor((x - this.view.x) / this.view.k, (y - this.view.y) / this.view.k, this.view.k * 2)); });
     c.addEventListener('keydown', (e) => this.key(e));
     c.addEventListener('blur', () => { this.cursor = -1; this.draw(); });
   }
@@ -391,6 +405,7 @@ export class SeatMap {
     const si = this.sectionAt(x, y);
     if (this.isGa(si)) { if (this.o.onGa) this.o.onGa(si, e.pointerType); return; }   // the floor: one click holds tickets, there are no spots to pick
     if (this.seatLevel) { const id = this.seatAt(x, y); if (id >= 0 && this.o.onSeat) this.o.onSeat(id, e.pointerType); return; }
+    this.setHover(-1, -1, e);
     if (si >= 0) this.zoomToSection(si); else this.animateTo(this.viewFor((x - this.view.x) / this.view.k, (y - this.view.y) / this.view.k, this.view.k * 1.8));
   }
   key(e) {
