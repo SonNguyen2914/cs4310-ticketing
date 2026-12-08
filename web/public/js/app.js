@@ -282,10 +282,16 @@ function clearTickets() {
 
 /* ---------- list view ---------- */
 let listTimer = 0;
-const listSoon = () => { if (!listTimer) listTimer = setTimeout(() => { listTimer = 0; if (!$('#listbox').hidden) renderList(); }, 400); };
+const listSoon = () => { if (!listTimer) listTimer = setTimeout(() => { listTimer = 0; renderPrices(); if (!$('#listbox').hidden) renderList(); }, 400); };
+function renderPrices() { // the card beside the map: what is left at each price
+  const left = venue.tiers.map(() => 0);
+  venue.sections.forEach((s, si) => { left[s.tier] += map.avail[si]; });
+  $('#price-rows').innerHTML = venue.tiers.map((t, i) => `<li class="${left[i] ? '' : 'gone'}"><i style="--c: var(--t${i})"></i><span><b>$${t.price}</b>${esc(t.name)}</span><em>${left[i] ? num(left[i]) + ' left' : 'Sold out'}</em></li>`).join('');
+  $('#price-card').hidden = false;
+}
 function renderList() {
   const rows = venue.sections.map((s, si) => ({ s, si, left: map.avail[si] }))
-    .filter((r) => !tiersOn || tiersOn.has(r.s.tier)).sort((a, b) => a.s.tier - b.s.tier || a.si - b.si);
+    .filter((r) => !tiersOn || tiersOn.has(r.s.tier)).sort((a, b) => (a.left < qty) - (b.left < qty) || (a.left < 1) - (b.left < 1) || a.s.tier - b.s.tier || a.si - b.si);   // sections you can buy from first, sold-out ones last
   if (accOn) { // accessible spaces are picked on the map, one by one
     $('#listbox').innerHTML = rows.filter((r) => map.accAvail[r.si] > 0).map(({ s, si }) => `<div class="sec-row">
     <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${esc(s.level)} · $${venue.tiers[s.tier].price}<span class="left-sm"> · ${map.accAvail[si]} accessible left</span></small></div>
@@ -295,8 +301,8 @@ function renderList() {
     return;
   }
   $('#listbox').innerHTML = rows.map(({ s, left }) => `<div class="sec-row${left < qty ? ' gone' : ''}">
-    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : esc(s.level)} · $${venue.tiers[s.tier].price}${left ? `<span class="left-sm"> · ${num(left)} left</span>` : ''}</small></div>
-    <span class="left">${left ? num(left) + ' left' : 'Sold out'}</span>
+    <i style="--c: var(--t${s.tier})"></i><div><b>${esc(s.name)}</b><small>${s.ga ? 'Standing, no assigned spot' : esc(s.level)} · $${venue.tiers[s.tier].price}${left >= qty ? `<span class="left-sm"> · ${num(left)} left</span>` : ''}</small></div>
+    <span class="left">${left >= qty ? num(left) + ' left' : ''}</span>
     <button class="btn" data-sec="${esc(s.id)}" ${left < qty ? 'disabled' : ''} aria-label="Hold the best ${qty} in ${esc(s.name)}, $${venue.tiers[s.tier].price} each">${!left ? 'Sold out' : left < qty ? `Only ${left} left` : 'Hold ' + qty}</button></div>`).join('')
     || '<div class="empty"><b>No sections at that price</b>Turn a price back on above.</div>';
 }
@@ -306,7 +312,7 @@ function showList() { $('#mapbox').hidden = true; $('#listbox').hidden = false; 
 /* ---------- on-sale rush ---------- */
 function setupRush() {
   if (rushMap) return;
-  rushMap = new SeatMap($('#rush-map'), venue, { mode: 'rush' });
+  rushMap = new SeatMap($('#rush-map'), venue, { mode: 'rush', inset: [6, 44] });
 }
 async function runRush() {
   const btn = $('#rush-go'), out = $('#rush-result'), build = $('#rush-build [aria-pressed="true"]').dataset.v;
@@ -475,7 +481,7 @@ async function start() {
   try { venue = await (await fetch('venue.json?v=8')).json(); } catch { $('#banner').hidden = false; $('#banner').textContent = 'The venue map did not load. Reload to try again.'; return; }
   await (document.fonts && document.fonts.ready);
   map = new SeatMap($('#map'), venue, {
-    onSeat, onHover: tip, onGa: () => best('GA'),
+    inset: [44, 50], onSeat, onHover: tip, onGa: () => best('GA'),
     onFocusSeat: (id) => { const i = map.info(id); say(`${longSeat(i)}, ${mine.has(id) ? 'held for you' : map.state[id] ? 'taken' : 'available'}${i.acc ? ', accessible' : ''}`); },
   });
   route();

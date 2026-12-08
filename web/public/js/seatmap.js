@@ -15,6 +15,7 @@ export class SeatMap {
   constructor(canvas, venue, opts = {}) {
     this.c = canvas; this.g = canvas.getContext('2d'); this.v = venue; this.o = opts;
     this.mode = opts.mode || 'sale';
+    this.inset = opts.inset || [0, 0];     // room kept clear at the top and bottom of the box for what is laid over the map
     this.R = venue.seatR;                  // seat radius in map units
     const n = this.n = venue.total;
     this.x = new Float32Array(n); this.y = new Float32Array(n);
@@ -73,13 +74,14 @@ export class SeatMap {
 
   /* ---------- view ---------- */
   fitView() {
-    const pad = 10, k = Math.max(0.05, Math.min((this.W - pad * 2) / this.v.w, (this.H - pad * 2) / this.v.h));
-    return { k, x: (this.W - this.v.w * k) / 2, y: (this.H - this.v.h * k) / 2 };
+    const pad = 10, [it, ib] = this.inset, k = Math.max(0.05, Math.min((this.W - pad * 2) / this.v.w, (this.H - it - ib - pad * 2) / this.v.h));
+    return { k, x: (this.W - this.v.w * k) / 2, y: it + (this.H - it - ib - this.v.h * k) / 2 };
   }
   maxK(f) { return Math.max(f.k * 16, 14 / this.R); }
   resize() {
     const r = this.c.parentElement.getBoundingClientRect();
     if (!r.width || !r.height) return;
+    this.c.parentElement.style.setProperty('--fit-h', Math.round((r.width - 20) * (this.v.h / this.v.w) + this.inset[0] + this.inset[1] + 24) + 'px');   // no taller than the venue needs
     this.dpr = Math.min(window.devicePixelRatio || 1, 3);
     this.W = r.width; this.H = r.height;
     this.c.width = Math.round(r.width * this.dpr); this.c.height = Math.round(r.height * this.dpr);
@@ -93,7 +95,7 @@ export class SeatMap {
     return {
       k,
       x: w <= this.W ? (this.W - w) / 2 : Math.min(m, Math.max(this.W - w - m, v.x)),
-      y: h <= this.H ? (this.H - h) / 2 : Math.min(m, Math.max(this.H - h - m, v.y)),
+      y: h <= this.H - this.inset[0] - this.inset[1] ? this.inset[0] + (this.H - this.inset[0] - this.inset[1] - h) / 2 : Math.min(m, Math.max(this.H - h - m, v.y)),
     };
   }
   clamp() {
@@ -181,12 +183,12 @@ export class SeatMap {
     if (st.poly) { path(st.poly); g.fill(); }
     else { g.beginPath(); g.roundRect(X(st.x), Y(st.y), st.w * k, st.h * k, 6 * k); g.fill(); }
     g.fillStyle = c.bg; g.font = `700 ${Math.max(9, Math.min(13 * k, 24))}px ${c.font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('STAGE', X(st.lx !== undefined ? st.lx : st.x + st.w / 2), Y(st.ly !== undefined ? st.ly : st.y + st.h / 2));
+    if (st.h * k >= 22) g.fillText('STAGE', X(st.lx !== undefined ? st.lx : st.x + st.w / 2), Y(st.ly !== undefined ? st.ly : st.y + st.h / 2));   // too small to read: the shape alone says it
     if (v.mix) { // the sound desk at the back of the floor
       const m = v.mix.box;
       path(v.mix.poly); g.fillStyle = '#fff'; g.globalAlpha = lum(rgb(c.shell)) > 0.4 ? 0.9 : 0.2; g.fill(); g.globalAlpha = 1;   // a lighter patch than the floor around it
       g.fillStyle = c.off; g.beginPath(); g.roundRect(X(m.x), Y(m.y), m.w * k, m.h * k, 2 * k); g.fill();
-      if (m.w * k >= 22) { g.fillStyle = c.muted; g.font = `700 ${Math.max(7, Math.min(6.5 * k, 16))}px ${c.font}`; g.fillText('MIX', X(m.x + m.w / 2), Y(m.y + m.h / 2)); }
+      if (m.w * k >= 34) { g.fillStyle = c.muted; g.font = `700 ${Math.max(7, Math.min(6.5 * k, 16))}px ${c.font}`; g.fillText('MIX', X(m.x + m.w / 2), Y(m.y + m.h / 2)); }
     }
 
     // sections
