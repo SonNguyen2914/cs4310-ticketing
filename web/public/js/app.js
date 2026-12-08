@@ -345,17 +345,25 @@ const stuck = (j) => /STUCK/.test(j.result || '');
 // the same instant, in opposite order, then give them back. Real requests, the real sale.
 let pairTokens = null;
 async function livePair() {
-  if (!online || phase !== 'onsale') throw new Error('not selling');
+  const tell = (msg) => Object.assign(new Error(msg), { tell: msg });   // a reason worth showing as it is
+  if (!online) throw tell('The box office is offline right now.');
+  if (phase !== 'onsale') throw tell('This show just sold out. Try again when the next one goes on sale, in under a minute.');
+  const free = (id) => map.state[id] === 0 && !map.acc[id] && !mine.has(id);
   let ids = null;
   for (const r of [...map.rows].reverse()) { // four free neighbours, from the cheapest rows inward
     if (r.ga) continue;
     for (let i = 0; i + 4 <= r.count && !ids; i++) {
       const c = [0, 1, 2, 3].map((k) => r.first + i + k);
-      if (c.every((id) => map.state[id] === 0 && !map.acc[id] && !mine.has(id))) ids = c;
+      if (c.every(free)) ids = c;
     }
     if (ids) break;
   }
-  if (!ids) throw new Error('no seats');
+  if (!ids) { // late in a sale only single seats are left: any four of them will do, a group need not sit together
+    const loose = [];
+    for (let id = map.n - 1; id >= 0 && loose.length < 4; id--) if (free(id)) loose.push(id);
+    if (loose.length === 4) ids = loose.reverse();
+  }
+  if (!ids) throw tell('Fewer than four tickets are left in this show. Try again when the next one goes on sale.');
   if (!pairTokens) pairTokens = await Promise.all([0, 1].map(async () => (await (await fetch(LIVE + 'session', { method: 'POST' })).json()).token));
   const ask = async (tok, route, seats) => {
     const t0 = performance.now();
@@ -366,9 +374,9 @@ async function livePair() {
   const [a, b] = await Promise.all([ask(pairTokens[0], 'hold', ids), ask(pairTokens[1], 'hold', rev)]);
   if (a.reason === 'session' || b.reason === 'session') { pairTokens = null; throw new Error('session'); }
   await Promise.all([a.ok && ask(pairTokens[0], 'release', ids), b.ok && ask(pairTokens[1], 'release', ids)]);
-  const i = map.info(ids[0]), where = `Sec ${i.section}, row ${i.row}, seats ${i.num} to ${i.num + 3}`;
-  const line = (n, j, order) => `Buyer ${n} asked for seats ${order.map((id) => map.info(id).num).join(' ')}  ->  ${j.ok ? 'held all four' : j.reason === 'taken' ? 'just missed it' : j.reason || 'no reply'}  (${j.ms} ms)`;
-  const raw = `live server (compare-and-swap build), ${where}\n\n${line('A', a, ids)}\n${line('B', b, rev)}\n\nThe winner's seats were released again straight away.`;
+  const names = ids.map((id, k) => `  ${k + 1} = ${shortSeat(map.info(id))}`).join('\n');
+  const line = (n, j, order) => `Buyer ${n} asked for seats ${order.map((id) => ids.indexOf(id) + 1).join(' ')}  ->  ${j.ok ? 'held all four' : j.reason === 'taken' ? 'just missed it' : j.reason || 'no reply'}  (${j.ms} ms)`;
+  const raw = `live server (compare-and-swap build)\n${names}\n\n${line('A', a, ids)}\n${line('B', b, rev)}\n\nThe winner's seats were released again straight away.`;
   const winners = (a.ok ? 1 : 0) + (b.ok ? 1 : 0), ms = Math.max(a.ms, b.ms);
   if (winners === 1) return [true, `Buyer ${a.ok ? 'A' : 'B'} got all four, buyer ${a.ok ? 'B' : 'A'} was told "just missed it". Both answered within ${ms} ms`, raw];
   if (winners === 0) return [true, `Someone else took a seat first, so both were told "just missed it" within ${ms} ms. Nobody waited`, raw];
@@ -406,11 +414,13 @@ function setupEng() {
         busy(b, false); return;
       }
       const r = await fetch('/api/run?' + new URLSearchParams(what));
-      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      const j = await r.json();
+      if (r.status === 429) throw Object.assign(new Error('busy'), { tell: 'Two other runs are going right now. Try again in a few seconds.' });
+      if (!r.ok) throw new Error(j.error);
       const [good, text] = e.read(j);
       out.className = 'out ' + (good ? 'good' : 'badr'); out.textContent = (good ? '✓ ' : '✕ ') + text;
       rawBox.hidden = false; $('pre', rawBox).textContent = `$ ${j.command}\n\n${j.output.trim()}${j.server_output && /WATCHDOG/.test(j.server_output) ? '\n\n' + j.server_output.split('\n').filter((l) => /WATCHDOG|thread LWP/.test(l)).join('\n') : ''}`;
-    } catch { out.textContent = 'Could not run it just now. Try again.'; }
+    } catch (err) { out.textContent = (err && err.tell) || 'Could not run it just now. Try again.'; rawBox.hidden = true; }
     busy(b, false);
   });
 }

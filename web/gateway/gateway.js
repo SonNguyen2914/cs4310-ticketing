@@ -252,7 +252,8 @@ function createGateway(opts = {}) {
   // One bot shopper: hold seats, think at checkout, then buy, or change their mind and let go.
   // Same commands a visitor uses, so everyone watching sees the seats go on hold, sell or come back.
   async function botShop(taken, rush) {
-    const n = [1, 2, 2, 2, 3, 4, 4, 6][rnd(8)], r = round;
+    let n = [1, 2, 2, 2, 3, 4, 4, 6][rnd(8)];
+    const r = round;
     let pick = null;
     if (ga && Math.random() < 0.12) pick = pickBlock(n, null, ga.section, 1, taken);
     else {
@@ -260,6 +261,7 @@ function createGateway(opts = {}) {
       let x = Math.random() * open.reduce((t, k) => t + secRate[k], 0), sec = null;
       for (const k of open) { x -= secRate[k]; if (x <= 0) { sec = k; break; } }
       pick = (sec && pickBlock(n, null, sec, 6, taken)) || pickBlock(n, null, null, 40, taken);
+      while (!pick && n > 1) pick = pickBlock(--n, null, null, 40, taken);   // no block that size left: settle for fewer together
     }
     if (!pick) return;
     for (const id of pick) taken.add(id);
