@@ -77,7 +77,11 @@
 </header>
 
 <main id="main">
-  <p class="notice" role="note"><b>Demo.</b> Not real tickets. Not affiliated with Sphere, ILLENIUM or any ticket seller.</p>
+  <details class="notice" id="demo-box">
+    <summary><span><b>Demo.</b> Not real tickets. Not affiliated with Sphere, ILLENIUM or any ticket seller.</span><em>About</em></summary>
+    <p>A replay of a past show. Tickets are free and not valid anywhere: no payment, nothing to type in. Prices and fees are made up, and most buyers are bots.</p>
+    <p>Section and row layout follows published seating guides; seats per row and per suite are approximate. Runs on a C ticket server built for CS4310 at Cal Poly Pomona.</p>
+  </details>
   <!-- ===== Event ===== -->
   <section id="view-event" class="view">
     <div class="event">
@@ -87,7 +91,7 @@
         <h1>ILLENIUM</h1>
         <p class="meta"><span>Sphere, Las Vegas</span><span>A replay of the 2026 residency sale</span></p>
       </div>
-      <div class="event-price"><span class="muted">Demo prices, fees included</span><b id="price-range">$80 to $315</b></div>
+      <div class="event-price"><span class="muted">Fees included</span><b id="price-range">$80 to $315</b></div>
     </div>
 
     <div class="banner" id="banner" role="status" hidden></div>
@@ -156,7 +160,6 @@
             <div class="cart-fee"><span>Fees (15% service, $4 facility)</span><span id="cart-fees"></span></div>
             <div class="cart-sum"><span>Total</span><b id="cart-total"></b></div>
             <button class="link-btn" id="release-all">Release all</button>
-            <p class="fine">Free demo. No payment, nothing to type in.</p>
           </div>
           <p class="cart-warn" id="cart-warn" role="status" hidden></p>
           <button class="btn primary big" id="checkout">Get tickets</button>
@@ -208,11 +211,6 @@
 
 <footer class="foot">
   <button class="btn foot-eng" id="eng-open-foot">Two-buyer deadlock test</button>
-  <details>
-    <summary>Demo of a past show</summary>
-    <p>Tickets are free and not valid anywhere, prices and fees are made up, and most buyers are bots. Section and row layout follows published seating guides; seats per row and per suite are approximate.</p>
-    <p>Runs on a C ticket server built for CS4310 at Cal Poly Pomona. Not affiliated with Sphere Entertainment, ILLENIUM or any ticket seller.</p>
-  </details>
 </footer>
 
 <dialog class="modal" id="done" aria-labelledby="done-title">
