@@ -94,7 +94,7 @@ for (let pass = 0; extra > 0 && pass < 6; pass++) {
 if (extra !== 0) throw new Error('could not reach ' + SEATS);
 
 const R_OUT = top.r1 + 14;
-const CX = Math.ceil(R_OUT + 20), CY = Math.ceil(0.72 * R0 + 54);   // the whole floor circle fits under the screen wall
+const CX = Math.ceil(R_OUT + 20), CY = Math.ceil(0.3 * R0 + 40);   // the floor is a half circle, so little is needed above the centre
 const r1 = (v) => Math.round(v * 10) / 10, r5 = (v) => Math.round(v * 1e5) / 1e5;
 const at = (r, a) => [r1(CX - r * Math.cos(a)), r1(CY + r * Math.sin(a))];
 
@@ -123,29 +123,25 @@ for (const L of LEVELS) {
 if (nextId !== SEATS) throw new Error('seat ids ' + nextId);
 
 /* ---- stage, standing floor and mix position ----
- * The floor is the whole circle inside the first row. The stage is inside that circle, a curved
- * band along its far edge whose front swells toward the middle of the floor. The mix position is
- * a notch at the back of the floor, against the middle of the 100 Level. */
-const FR = R0 - 9, TOP = (3 * Math.PI) / 2;           // floor radius; the angle of the point straight above the centre
-const TH = (50 * Math.PI) / 180, SR = FR - 5;         // the stage spans 50 degrees each side of it, just inside the circle
-const front = (u) => SR - 30 - 15 * Math.exp(-((u / 0.2) ** 2)) + 3 * Math.cos((2 * Math.PI * u) / TH);   // radius of the stage front, u = angle from the top
-const NS = 48, stagePoly = [], frontEdge = [];
-for (let j = 0; j <= NS; j++) stagePoly.push(at(SR, TOP - TH + (2 * TH * j) / NS));
-for (let j = NS; j >= 0; j--) { const u = -TH + (2 * TH * j) / NS; stagePoly.push(at(front(u), TOP + u)); frontEdge.push(at(front(u) - 6, TOP + u)); }
-const sx = stagePoly.map((q) => q[0]), sy = stagePoly.map((q) => q[1]);
-const stage = {
-  x: Math.min(...sx), y: Math.min(...sy), w: r1(Math.max(...sx) - Math.min(...sx)), h: r1(Math.max(...sy) - Math.min(...sy)),
-  poly: stagePoly, lx: CX, ly: r1(CY - (SR - 19)),
-};
+ * Stage and floor share the half circle inside the first row. The stage runs along its straight
+ * edge, with the middle of its front swelling out into the floor; the floor is the rest. The mix
+ * position is a notch at the back of the floor, against the middle of the 100 Level. */
+const FR = R0 - 9, YC = r1(CY - FR * Math.sin(EXTRA));          // floor radius; the straight edge, level with the ends of the bowl
+const HW = Math.sqrt(FR * FR - (YC - CY) ** 2), SW = 0.74 * HW; // half the straight edge; half the stage's width
+const front = (t) => YC + 30 + 17 * Math.exp(-((t / 0.24) ** 2)) - 3 * Math.cos(2 * Math.PI * t) - 9 * t ** 8;   // stage front, t = -1 (left end) .. 1 (right end)
+const NS = 48, stagePoly = [[r1(CX - SW), YC], [r1(CX + SW), YC]], frontEdge = [];
+for (let j = NS; j >= 0; j--) { const t = -1 + (2 * j) / NS; stagePoly.push([r1(CX + SW * t), r1(front(t))]); frontEdge.push([r1(CX + (SW + 6) * t), r1(front(t) + 6)]); }
+const sy = stagePoly.map((q) => q[1]);
+const stage = { x: r1(CX - SW), y: YC, w: r1(2 * SW), h: r1(Math.max(...sy) - YC), poly: stagePoly, lx: CX, ly: r1(YC + 16) };
 const MB = (13 * Math.PI) / 180, MW = FR * 0.085, MY = r1(CY + FR * 0.74);   // mix notch: 13 degrees each side at the wall, narrowing to a flat front
 const mixArc = Array.from({ length: 9 }, (_, j) => at(FR, Math.PI / 2 - MB + (2 * MB * j) / 8));
 const mix = { poly: [...mixArc, [r1(CX + MW), MY], [r1(CX - MW), MY]], box: { x: r1(CX - MW * 0.95), y: r1(MY + 7), w: r1(MW * 1.9), h: r1(FR * 0.14) } };
-const GAP = (3.5 * Math.PI) / 180, floorPoly = [];
+const floorPoly = [];
 const arc = (a0, a1, n) => { for (let j = 0; j <= n; j++) floorPoly.push(at(FR, a0 + ((a1 - a0) * j) / n)); };
-arc(TOP - 2 * Math.PI + TH + GAP, Math.PI / 2 - MB - 0.02, 30);        // from beside the stage, down the left side
+arc(-EXTRA, Math.PI / 2 - MB - 0.02, 26);                              // from the left end of the straight edge, down the left side
 floorPoly.push([r1(CX - MW - 3), r1(MY - 3)], [r1(CX + MW + 3), r1(MY - 3)]);   // round the mix notch
-arc(Math.PI / 2 + MB + 0.02, TOP - TH - GAP, 30);                     // up the right side
-floorPoly.push(...frontEdge.reverse());                                // back along the stage front, right to left
+arc(Math.PI / 2 + MB + 0.02, Math.PI + EXTRA, 26);                     // up the right side to the right end
+floorPoly.push([r1(CX + SW + 6), YC], ...frontEdge, [r1(CX - SW - 6), YC]);   // along the straight edge, round the stage, right to left
 
 const inside = (x, y, p) => { let in_ = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) in_ = !in_; return in_; };
 const clear = (x, y) => Math.hypot(x - CX, y - CY) < FR - 4 && [[3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dy]) => inside(x + dx, y + dy, floorPoly));
@@ -166,7 +162,7 @@ for (let i = grid.length - 1; over > 0; i = i > 0 ? i - 1 : grid.length - 1) { /
   grid[i].n -= cut; grid[i].x0 += (cut * gp) / 2; over -= cut;
 }
 sections.push({
-  id: 'GA', name: 'GA Floor', level: 'Floor', tier: 2, ga: true, poly: floorPoly, lx: CX, ly: r1(CY + FR * 0.18),
+  id: 'GA', name: 'GA Floor', level: 'Floor', tier: 2, ga: true, poly: floorPoly, lx: CX, ly: r1(CY + FR * 0.42),
   rows: grid.filter((x) => x.n > 0).map((x) => { const row = { label: 'GA', first: nextId, count: x.n, g: [r1(x.x0), r1(x.y), r1(gp), 0] }; nextId += x.n; return row; }),
 });
 if (nextId !== SEATS + GA) throw new Error('ticket ids ' + nextId);
