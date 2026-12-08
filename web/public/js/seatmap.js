@@ -177,9 +177,16 @@ export class SeatMap {
     // the building, then the stage
     path(v.shell); g.fillStyle = c.shell; g.fill();
     const st = v.stage;
-    g.fillStyle = c.ink; g.beginPath(); g.roundRect(X(st.x), Y(st.y), st.w * k, st.h * k, 6 * k); g.fill();
+    g.fillStyle = c.ink;
+    if (st.poly) { path(st.poly); g.fill(); }
+    else { g.beginPath(); g.roundRect(X(st.x), Y(st.y), st.w * k, st.h * k, 6 * k); g.fill(); }
     g.fillStyle = c.bg; g.font = `700 ${Math.max(9, Math.min(13 * k, 24))}px ${c.font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('STAGE', X(st.x + st.w / 2), Y(st.y + st.h / 2));
+    g.fillText('STAGE', X(st.lx !== undefined ? st.lx : st.x + st.w / 2), Y(st.ly !== undefined ? st.ly : st.y + st.h / 2));
+    if (v.mix) { // the sound desk at the back of the floor
+      const m = v.mix.box;
+      g.fillStyle = c.off; g.beginPath(); g.roundRect(X(m.x), Y(m.y), m.w * k, m.h * k, 2 * k); g.fill();
+      if (m.w * k >= 22) { g.fillStyle = c.muted; g.font = `700 ${Math.max(7, Math.min(6.5 * k, 16))}px ${c.font}`; g.fillText('MIX', X(m.x + m.w / 2), Y(m.y + m.h / 2)); }
+    }
 
     // sections
     v.sections.forEach((s, si) => {

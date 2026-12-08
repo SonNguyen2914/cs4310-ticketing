@@ -472,7 +472,7 @@ async function start() {
   $('#theme').addEventListener('click', toggleTheme);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (map) map.readTheme(); if (rushMap) rushMap.readTheme(); });
   renderTickets();
-  try { venue = await (await fetch('venue.json')).json(); } catch { $('#banner').hidden = false; $('#banner').textContent = 'The venue map did not load. Reload to try again.'; return; }
+  try { venue = await (await fetch('venue.json?v=4')).json(); } catch { $('#banner').hidden = false; $('#banner').textContent = 'The venue map did not load. Reload to try again.'; return; }
   await (document.fonts && document.fonts.ready);
   map = new SeatMap($('#map'), venue, {
     onSeat, onHover: tip, onGa: () => best('GA'),
