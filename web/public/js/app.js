@@ -723,7 +723,6 @@ async function start() {
   $('#rush-go').addEventListener('click', runRush);
   setupEng();
   $('#eng-open').addEventListener('click', () => $('#eng').showModal());
-  $('#eng-open-foot').addEventListener('click', () => $('#eng').showModal());
   $('#eng-close').addEventListener('click', () => $('#eng').close());
   $('#eng').addEventListener('click', (e) => { if (e.target === $('#eng')) $('#eng').close(); });
   setInterval(tickTimer, 500);

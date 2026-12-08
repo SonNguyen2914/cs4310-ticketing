@@ -299,7 +299,6 @@ dialog::backdrop { background: rgba(8, 9, 12, .55); backdrop-filter: blur(3px); 
 .toast.out { opacity: 0; transition: opacity .3s; }
 
 .foot { max-width: 1320px; margin: 0 auto; padding: 8px 20px 36px; color: var(--muted); font-size: 12.5px; }
-.foot-eng { display: block; margin: 0 0 10px; font-size: 13px; color: var(--ink); }
 
 @media (max-width: 899px) {
   .top { padding: 0 12px; gap: 8px; }
