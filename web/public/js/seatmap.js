@@ -95,7 +95,8 @@ export class SeatMap {
     this.atFit = Math.abs(v.k - f.k) < 1e-3;
   }
   zoomAt(sx, sy, k) {
-    const v = this.view, wx = (sx - v.x) / v.k, wy = (sy - v.y) / v.k;
+    const v = this.view, wx = (sx - v.x) / v.k, wy = (sy - v.y) / v.k, f = this.fitView();
+    k = Math.max(f.k, Math.min(this.maxK(f), k));   // limit the zoom first, or the point under the finger slides away at either end
     v.k = k; v.x = sx - wx * k; v.y = sy - wy * k;
     this.clamp(); this.draw();
   }
