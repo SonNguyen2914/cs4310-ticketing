@@ -1,6 +1,6 @@
 # Analysis: Concert Ticketing Server
 
-Son Nguyen, Craig, Ashley. CS4310, Project 4. Group seats (section 3) borrow Project 7's deadlock material; this is not a Project 7 submission (no Banker's algorithm).
+Son Nguyen, Craig, Ashley. CS4310, Project 4 + 7: all of Project 4, and in group seats (section 3) the deadlock half of Project 7 (no Banker's algorithm).
 
 **Setup.** All numbers come from `bench/measure.sh` on a Docker Desktop Linux
 VM (kernel 7.0.14-linuxkit, aarch64) on an Apple M4 Mac mini. The server is

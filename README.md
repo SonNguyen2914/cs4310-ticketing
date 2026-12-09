@@ -1,12 +1,12 @@
-# Concert Ticketing Server (CS4310 Project 4)
+# Concert Ticketing Server (CS4310 Project 4 + 7)
 
 Team: Son Nguyen, Craig, Ashley.
 
-This is a Project 4 submission. Its group-seat part (M5 to M7 below) borrows
-Project 7's deadlock material: the detector, lock ordering, trylock with
-backoff and a single global lock. It is not a Project 7 submission: there is
-no Banker's algorithm, and the measurements use Project 4's 8, 32 and 128
-clients.
+This is all of Project 4 plus the deadlock half of Project 7. The group-seat
+part (M5 to M7 below) is Project 7's deadlock material: the detector, lock
+ordering, trylock with backoff and a single global lock. The other half of
+Project 7, the Banker's algorithm, is not here, and the measurements use
+Project 4's 8, 32 and 128 clients.
 
 A TCP ticketing server where many clients reserve, confirm and cancel seats at
 the same time. Selling one seat twice is the failure. The project shows four
