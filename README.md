@@ -1,6 +1,6 @@
 # Concert Ticketing Server (CS4310 Project 4 + 7)
 
-Team: Son Nguyen, Craig, Ashley.
+Team: Son Nguyen, Craig Chan, Ashley.
 
 ## What this project is
 
