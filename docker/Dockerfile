@@ -3,6 +3,6 @@
 # built and measured inside this container.
 FROM ubuntu:24.04
 RUN apt-get update \
- && apt-get install -y --no-install-recommends gcc make libc6-dev procps gdb \
+ && apt-get install -y --no-install-recommends gcc make libc6-dev procps gdb python3 python3-matplotlib \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /work

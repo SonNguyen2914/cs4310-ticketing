@@ -1,6 +1,0 @@
-## load: groups   server: bin/tsan/server-livelock -n 64
-clients=8 pool=8 group=4 rounds=20 order=even up, odd down
-group_requests=1600 groups_ok=187 lock_retries=5398 retries_per_group=3.37 double_grants=0
-time=0.023 s group_requests_per_s=69838 groups_ok_per_s=8162
-RESULT: ok
-load exit=0

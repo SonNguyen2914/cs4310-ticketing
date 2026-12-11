@@ -1,6 +1,0 @@
-## load: hold   server: bin/tsan/server-holdrace -n 16 -T 20 -P 1
-clients=8 seats=16 rounds=10 hold_ms=20 confirm_delay_us=19000..22000
-holds=218 confirmed=31 confirm_too_late=187 timer_expired=187
-sold_twice=0 lost_sales=0 server_double_sales=0
-RESULT: no double sale
-load exit=0

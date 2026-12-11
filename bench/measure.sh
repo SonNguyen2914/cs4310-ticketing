@@ -8,10 +8,10 @@
 # SRV_CPUS / CLI_CPUS override the split. The machine, core count and split
 # go into every CSV row.
 # Each configuration is repeated REPS times (default 5). Output CSVs in
-# bench/results/; bench/summarize.py turns them into report/tables.md.
+# results/; bench/summarize.py turns them into docs/tables.md.
 set -u
 cd "$(dirname "$0")/.."
-OUT=bench/results; mkdir -p "$OUT"
+OUT=results; mkdir -p "$OUT"
 REPS=${REPS:-5}
 PARTS=${PARTS:-"oversell seatbench groups grouppause holdtimer rush"}  # which sections to run
 want() { case " $PARTS " in *" $1 "*) return 0;; esac; return 1; }
@@ -30,13 +30,13 @@ stop() { kill -9 $SPID 2>/dev/null; wait $SPID 2>/dev/null; }
 #    full: 5000 seats, every client tries all 5000 in the same order, 1 round
 if want oversell; then
 F=$OUT/m_oversell.csv
-echo "machine,config,variant,clients,run,attempts,grants,extra_grants,oversells_per_10k,time_s,reserve_ops_per_s,mean_latency_us" > $F
+echo "machine,config,variant,clients,run,attempts,grants,extra_grants,oversells_per_10k,time_s,reserve_ops_per_s,mean_latency_us,p50_us,p95_us,p99_us" > $F
 for cfg in "hot 4 5000" "full 5000 1"; do
     set -- $cfg; name=$1; seats=$2; rounds=$3
     for c in 8 32 128; do for v in broken mutex cas; do for i in $(seq $REPS); do
         start bin/server-$v -n $seats
         o=$($CLI bin/loadgen -p $PORT -c $c -n $seats -r $rounds -N); stop
-        echo "$M,$name,$v,$c,$i,$(g "$o" reserve_attempts),$(g "$o" grants),$(g "$o" extra_grants),$(g "$o" oversells_per_10k_attempts),$(g "$o" time),$(g "$o" reserve_ops_per_s),$(g "$o" mean_reserve_latency_us)" >> $F
+        echo "$M,$name,$v,$c,$i,$(g "$o" reserve_attempts),$(g "$o" grants),$(g "$o" extra_grants),$(g "$o" oversells_per_10k_attempts),$(g "$o" time),$(g "$o" reserve_ops_per_s),$(g "$o" mean_reserve_latency_us),$(g "$o" p50_latency_us),$(g "$o" p95_latency_us),$(g "$o" p99_latency_us)" >> $F
     done; done; echo "oversell $name c=$c done"; done
 done
 fi
@@ -94,10 +94,10 @@ done; done
 echo "holdtimer done"
 fi
 
-# 5. The handout's scenario, 5,000 seats and 50,000 buyers (bench/rush_test.sh
+# 5. The handout's scenario, 5,000 seats and 50,000 buyers (tests/rush_test.sh
 #    with this script's core split; it also checks for leaked fds/threads).
 if want rush; then
 CSV=$OUT/m_rush.csv PREFIX=m_rush REPS=$REPS SRV="$SRV" CLI="$CLI" PORT=12000 \
-    bench/rush_test.sh | tail -1
+    tests/rush_test.sh | tail -1
 echo "rush done"
 fi

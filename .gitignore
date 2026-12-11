@@ -1,6 +1,6 @@
 bin/
 build/
 *.o
-bench/results/raw/
-bench/results/rush-test.csv
+results/raw/
+results/rush-test.csv
 web/.vercel

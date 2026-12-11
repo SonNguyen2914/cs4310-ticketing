@@ -1,0 +1,7 @@
+machine,variant,run,rounds,holds,confirmed,confirm_too_late,sold_twice,lost_sales,server_double_sales
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,holdrace,1,200,7123,347,6776,0,0,0
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,holdrace,2,200,7004,423,6581,0,0,0
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,holdrace,3,200,6910,466,6444,0,0,0
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,cas,1,200,6946,476,6470,0,0,0
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,cas,2,200,6969,516,6453,0,0,0
+7.0.14-linuxkit|nproc=8|server=0-3|client=4-7,cas,3,200,7022,368,6654,0,0,0

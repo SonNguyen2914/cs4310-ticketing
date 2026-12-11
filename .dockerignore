@@ -3,5 +3,5 @@ bin
 build
 web/bin
 web/.vercel
-bench/results
-report
+results
+docs

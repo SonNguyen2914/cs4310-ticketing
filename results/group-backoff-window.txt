@@ -1,0 +1,8 @@
+# Linux 7.0.14-linuxkit nproc=4 build=bin/window/server-backoff
+# bin/groupgen -c 8 -n 8 -g 4 -r 10 -k 20 -w 5
+clients=8 pool=8 group=4 rounds=10 order=even up, odd down
+group_requests=1600 groups_ok=1189 lock_retries=18026 retries_per_group=11.27 double_grants=0
+time=1.374 s group_requests_per_s=1164 groups_ok_per_s=865
+mean_ok_latency_us=5478.8 mean_taken_latency_us=6433.8 mean_hold_us=367.2 taken_per_grant=0.35 taken_pause_us=0
+RESULT: ok
+exit=0

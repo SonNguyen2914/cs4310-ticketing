@@ -1,0 +1,40 @@
+# 2026-12-11T06:28:59Z Linux 7.0.14-linuxkit nproc=8 build=bin/window/server-mutex setting=window run=1
+# bin/rushgen -p 12005 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=1.745 s buyers_per_s=28653 requests=376192 requests_per_s=215580
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:29:01Z Linux 7.0.14-linuxkit nproc=8 build=bin/window/server-mutex setting=window run=2
+# bin/rushgen -p 12005 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=1.738 s buyers_per_s=28775 requests=376294 requests_per_s=216560
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:29:03Z Linux 7.0.14-linuxkit nproc=8 build=bin/window/server-mutex setting=window run=3
+# bin/rushgen -p 12005 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=1.771 s buyers_per_s=28228 requests=376198 requests_per_s=212387
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:29:05Z Linux 7.0.14-linuxkit nproc=8 build=bin/window/server-mutex setting=window run=4
+# bin/rushgen -p 12005 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=1.738 s buyers_per_s=28770 requests=376200 requests_per_s=216469
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:29:07Z Linux 7.0.14-linuxkit nproc=8 build=bin/window/server-mutex setting=window run=5
+# bin/rushgen -p 12005 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=1.737 s buyers_per_s=28782 requests=376194 requests_per_s=216551
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0

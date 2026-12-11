@@ -1,0 +1,31 @@
+variant,setting,run,time_s,buyers_per_s,requests_per_s,tickets,server_sold,oversold_seats,result,fds_before,fds_after,threads_before,threads_after
+broken,natural,1,0.620,80667,606963,5000,5000,0,no oversell,4,4,2,2
+broken,natural,2,0.624,80072,602643,5000,5000,0,no oversell,4,4,2,2
+broken,natural,3,0.604,82764,622872,5000,5000,0,no oversell,4,4,2,2
+broken,natural,4,0.624,80110,602809,5000,5000,0,no oversell,4,4,2,2
+broken,natural,5,0.616,81131,610320,5000,5000,0,no oversell,4,4,2,2
+mutex,natural,1,0.644,77662,584260,5000,5000,0,no oversell,4,4,2,2
+mutex,natural,2,0.636,78611,591498,5000,5000,0,no oversell,4,4,2,2
+mutex,natural,3,0.643,77792,585515,5000,5000,0,no oversell,4,4,2,2
+mutex,natural,4,0.634,78817,593105,5000,5000,0,no oversell,4,4,2,2
+mutex,natural,5,0.704,71003,534058,5000,5000,0,no oversell,4,4,2,2
+cas,natural,1,0.615,81290,611539,5000,5000,0,no oversell,4,4,2,2
+cas,natural,2,0.649,77016,579455,5000,5000,0,no oversell,4,4,2,2
+cas,natural,3,0.615,81309,611504,5000,5000,0,no oversell,4,4,2,2
+cas,natural,4,0.610,81994,616831,5000,5000,0,no oversell,4,4,2,2
+cas,natural,5,0.658,75944,571371,5000,5000,0,no oversell,4,4,2,2
+broken,window,1,0.661,75618,568476,5027,5000,72,OVERSELL,4,4,2,2
+broken,window,2,0.615,81257,610642,5026,5000,78,OVERSELL,4,4,2,2
+broken,window,3,0.617,81031,608896,5025,5000,80,OVERSELL,4,4,2,2
+broken,window,4,0.634,78924,593216,5025,5000,73,OVERSELL,4,4,2,2
+broken,window,5,0.633,78948,593403,5021,5000,63,OVERSELL,4,4,2,2
+mutex,window,1,1.745,28653,215580,5000,5000,0,no oversell,4,4,2,2
+mutex,window,2,1.738,28775,216560,5000,5000,0,no oversell,4,4,2,2
+mutex,window,3,1.771,28228,212387,5000,5000,0,no oversell,4,4,2,2
+mutex,window,4,1.738,28770,216469,5000,5000,0,no oversell,4,4,2,2
+mutex,window,5,1.737,28782,216551,5000,5000,0,no oversell,4,4,2,2
+cas,window,1,0.705,70877,533251,5000,5000,0,no oversell,4,4,2,2
+cas,window,2,0.623,80302,604416,5000,5000,0,no oversell,4,4,2,2
+cas,window,3,0.613,81521,613585,5000,5000,0,no oversell,4,4,2,2
+cas,window,4,0.652,76700,577129,5000,5000,0,no oversell,4,4,2,2
+cas,window,5,0.609,82045,617372,5000,5000,0,no oversell,4,4,2,2

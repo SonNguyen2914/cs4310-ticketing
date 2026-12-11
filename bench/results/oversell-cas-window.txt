@@ -1,8 +1,0 @@
-# 2026-11-29T05:11:55Z Linux 7.0.14-linuxkit nproc=4 build=bin/window/server-cas setting=window
-# bin/loadgen -p 7106 -c 32 -n 4 -r 200 -N
-clients=32 seats=4 rounds=200 reserve_attempts=25600 grants=800 (expected 800)
-oversold_seats=0 extra_grants=0 rounds_with_oversell=0 seats_confirmed_twice=0 server_double_grants=0
-oversells_per_10k_attempts=0.00
-time=0.202 s reserve_ops_per_s=126898 mean_reserve_latency_us=230.5
-RESULT: no oversell
-exit=0

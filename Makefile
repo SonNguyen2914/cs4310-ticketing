@@ -46,7 +46,7 @@ servers: $(BROKEN_SERVERS) $(FIXED_SERVERS)
 window:
 	$(MAKE) BIN=bin/window BUILD=build/window EXTRA=-DRACE_WINDOW_US=$(WINDOW) servers
 
-# ThreadSanitizer (data races and lock-order inversions); see bench/tsan_test.sh
+# ThreadSanitizer (data races and lock-order inversions); see tests/tsan_test.sh
 tsan:
 	$(MAKE) BIN=bin/tsan BUILD=build/tsan EXTRA="-O1 -fsanitize=thread" \
 		LDFLAGS="-pthread -fsanitize=thread" servers
@@ -121,10 +121,10 @@ $(BIN)/seatbench-%: $(BUILD)/seatbench.o $(BUILD)/seatmap-%.o | $(BIN)
 	$(CC) $(LDFLAGS) $^ -o $@
 
 test: all window
-	bench/oversell_test.sh
-	bench/holdtimer_test.sh
-	bench/group_test.sh
-	bench/rush_test.sh
+	tests/oversell_test.sh
+	tests/holdtimer_test.sh
+	tests/group_test.sh
+	tests/rush_test.sh
 
 clean:
 	rm -rf bin build

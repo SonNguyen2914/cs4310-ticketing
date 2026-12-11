@@ -1,0 +1,40 @@
+# 2026-12-11T06:28:45Z Linux 7.0.14-linuxkit nproc=8 build=bin/server-mutex setting=natural run=1
+# bin/rushgen -p 12002 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.644 s buyers_per_s=77662 requests=376155 requests_per_s=584260
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:28:46Z Linux 7.0.14-linuxkit nproc=8 build=bin/server-mutex setting=natural run=2
+# bin/rushgen -p 12002 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.636 s buyers_per_s=78611 requests=376220 requests_per_s=591498
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:28:47Z Linux 7.0.14-linuxkit nproc=8 build=bin/server-mutex setting=natural run=3
+# bin/rushgen -p 12002 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.643 s buyers_per_s=77792 requests=376332 requests_per_s=585515
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:28:47Z Linux 7.0.14-linuxkit nproc=8 build=bin/server-mutex setting=natural run=4
+# bin/rushgen -p 12002 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.634 s buyers_per_s=78817 requests=376254 requests_per_s=593105
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:28:48Z Linux 7.0.14-linuxkit nproc=8 build=bin/server-mutex setting=natural run=5
+# bin/rushgen -p 12002 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.704 s buyers_per_s=71003 requests=376083 requests_per_s=534058
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0

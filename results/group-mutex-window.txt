@@ -1,0 +1,8 @@
+# Linux 7.0.14-linuxkit nproc=4 build=bin/window/server-mutex
+# bin/groupgen -c 8 -n 8 -g 4 -r 10 -k 20 -w 5
+clients=8 pool=8 group=4 rounds=10 order=even up, odd down
+group_requests=1600 groups_ok=151 lock_retries=0 retries_per_group=0.00 double_grants=0
+time=0.346 s group_requests_per_s=4631 groups_ok_per_s=437
+mean_ok_latency_us=1277.5 mean_taken_latency_us=1195.8 mean_hold_us=2862.1 taken_per_grant=9.60 taken_pause_us=0
+RESULT: ok
+exit=0

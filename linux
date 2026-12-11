@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run a command inside the Linux container with this repo mounted at /work.
 #   ./linux make
-#   ./linux bench/oversell_test.sh
+#   ./linux tests/oversell_test.sh
 #   ./linux            (interactive shell)
 # CPUS (default 4) pins the container to cores 0..CPUS-1 (nproc shows it).
 set -e

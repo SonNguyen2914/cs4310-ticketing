@@ -1,0 +1,12 @@
+# Linux 7.0.14-linuxkit nproc=4 build=bin/window/server-holdrace server: -n 16 -T 20 -P 1
+# bin/holdgen -c 16 -n 16 -r 40 -k 4 -T 20
+LOST SALE round 0 seat 2: told 'OK SOLD' to client(s) 9; seat now: FREE holder 0
+LOST SALE round 0 seat 6: told 'OK SOLD' to client(s) 8; seat now: FREE holder 0
+LOST SALE round 0 seat 15: told 'OK SOLD' to client(s) 5; seat now: FREE holder 0
+LOST SALE round 1 seat 0: told 'OK SOLD' to client(s) 16; seat now: FREE holder 0
+LOST SALE round 1 seat 6: told 'OK SOLD' to client(s) 13; seat now: FREE holder 0
+clients=16 seats=16 rounds=40 hold_ms=20 confirm_delay_us=19000..22000
+holds=895 confirmed=436 confirm_too_late=459 timer_expired=537
+sold_twice=16 lost_sales=62 server_double_sales=16
+RESULT: HOLD-TIMER RACE (sold seat went back on sale)
+exit=1

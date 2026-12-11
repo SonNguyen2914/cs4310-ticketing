@@ -1,7 +1,7 @@
 #!/bin/sh
 # Deadlock and livelock demonstrations (milestones 5-7). Run inside Linux:
 #   ./linux bench/deadlock_demo.sh
-# Writes bench/results/:
+# Writes results/:
 #   deadlock-groupgen.txt   load generator output (STUCK)
 #   deadlock-cpu.txt        server CPU use while stuck (should be ~0)
 #   deadlock-gdb.txt        gdb "thread apply all bt" of the stuck server
@@ -9,7 +9,7 @@
 #   livelock.txt            trylock with no backoff vs. with backoff
 set -u
 cd "$(dirname "$0")/.."
-OUT=bench/results
+OUT=results
 mkdir -p "$OUT"
 
 ticks() { awk '{print $14+$15}' /proc/"$1"/stat; }  # utime+stime, 1/100 s

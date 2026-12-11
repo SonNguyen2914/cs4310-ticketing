@@ -1,0 +1,40 @@
+# 2026-12-11T06:28:49Z Linux 7.0.14-linuxkit nproc=8 build=bin/server-cas setting=natural run=1
+# bin/rushgen -p 12003 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.615 s buyers_per_s=81290 requests=376147 requests_per_s=611539
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:28:50Z Linux 7.0.14-linuxkit nproc=8 build=bin/server-cas setting=natural run=2
+# bin/rushgen -p 12003 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.649 s buyers_per_s=77016 requests=376190 requests_per_s=579455
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:28:51Z Linux 7.0.14-linuxkit nproc=8 build=bin/server-cas setting=natural run=3
+# bin/rushgen -p 12003 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.615 s buyers_per_s=81309 requests=376035 requests_per_s=611504
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:28:52Z Linux 7.0.14-linuxkit nproc=8 build=bin/server-cas setting=natural run=4
+# bin/rushgen -p 12003 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.610 s buyers_per_s=81994 requests=376144 requests_per_s=616831
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0
+# 2026-12-11T06:28:53Z Linux 7.0.14-linuxkit nproc=8 build=bin/server-cas setting=natural run=5
+# bin/rushgen -p 12003 -b 50000 -n 5000 -c 128
+buyers=50000 seats=5000 connections=128 tries_per_buyer=8
+time=0.658 s buyers_per_s=75944 requests=376179 requests_per_s=571371
+tickets_issued=5000 server_sold=5000 buyers_without_ticket=45000
+oversold_seats=0 extra_grants=0 seats_sold_twice=0 server_double_grants=0 server_double_sales=0 gave_up=45000
+RESULT: no oversell
+exit=0

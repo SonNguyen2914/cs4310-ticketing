@@ -44,6 +44,7 @@ struct worker {
     unsigned char *confirm;  /* per seat, this round */
     double lat_sum_us;       /* RESERVE round-trip latency, all rounds */
     long lat_n;
+    float *lat_us;           /* every RESERVE latency, for the percentiles */
     int failed;
 };
 
@@ -54,6 +55,12 @@ static pthread_barrier_t start_barrier, end_barrier;
 static FILE *transcript;
 static pthread_mutex_t transcript_lock = PTHREAD_MUTEX_INITIALIZER;
 static int current_round;
+
+static int cmp_float(const void *a, const void *b)
+{
+    float x = *(const float *)a, y = *(const float *)b;
+    return (x > y) - (x < y);
+}
 
 static double now_us(void)
 {
@@ -94,8 +101,9 @@ static void *worker_main(void *arg)
                     w->failed = 1;
                     break;
                 }
-                w->lat_sum_us += now_us() - t0;
-                w->lat_n++;
+                double d = now_us() - t0;
+                w->lat_sum_us += d;
+                w->lat_us[w->lat_n++] = (float)d;
                 if (strncmp(reply, "OK HELD", 7) == 0) w->reserve[s] = R_HELD;
                 else if (strncmp(reply, "TAKEN", 5) == 0) w->reserve[s] = R_TAKEN;
                 else w->reserve[s] = R_OTHER;
@@ -177,7 +185,8 @@ int main(int argc, char **argv)
         linebuf_init(&w->lb, w->fd);
         w->reserve = calloc((size_t)nseats, 1);
         w->confirm = calloc((size_t)nseats, 1);
-        if (!w->reserve || !w->confirm)
+        w->lat_us = malloc(sizeof(float) * (size_t)nseats * (size_t)nrounds);
+        if (!w->reserve || !w->confirm || !w->lat_us)
             return 2;
     }
     if (pthread_barrier_init(&start_barrier, NULL, (unsigned)nclients + 1) != 0 ||
@@ -267,6 +276,20 @@ int main(int argc, char **argv)
     printf("oversells_per_10k_attempts=%.2f\n", attempts ? extra_grants * 10000.0 / attempts : 0.0);
     printf("time=%.3f s reserve_ops_per_s=%.0f mean_reserve_latency_us=%.1f\n",
            busy_us / 1e6, lat_n / (busy_us / 1e6), lat_n ? lat_sum / lat_n : 0.0);
+    /* percentiles over every RESERVE of the run (nearest rank) */
+    float *all = malloc(sizeof(float) * (size_t)(lat_n ? lat_n : 1));
+    if (all && lat_n) {
+        long k = 0;
+        for (int i = 0; i < nclients; i++) {
+            memcpy(all + k, workers[i].lat_us, sizeof(float) * (size_t)workers[i].lat_n);
+            k += workers[i].lat_n;
+        }
+        qsort(all, (size_t)lat_n, sizeof(float), cmp_float);
+        printf("p50_latency_us=%.1f p95_latency_us=%.1f p99_latency_us=%.1f\n",
+               all[(long)(0.50 * (lat_n - 1))], all[(long)(0.95 * (lat_n - 1))],
+               all[(long)(0.99 * (lat_n - 1))]);
+    }
+    free(all);
     printf("RESULT: %s\n", failed ? "ERROR (connection failed)"
                           : oversold_seats ? "OVERSELL" : "no oversell");
 
@@ -276,6 +299,7 @@ int main(int argc, char **argv)
         close(workers[i].fd);
         free(workers[i].reserve);
         free(workers[i].confirm);
+        free(workers[i].lat_us);
     }
     if (transcript)
         fclose(transcript);

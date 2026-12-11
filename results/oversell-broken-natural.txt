@@ -1,0 +1,15 @@
+# 2026-12-11T06:19:43Z Linux 7.0.14-linuxkit nproc=4 build=bin/server-broken setting=natural
+# bin/loadgen -p 7101 -c 32 -n 4 -r 5000 -N
+OVERSELL round 1979 seat 1: 2 clients were told they hold it
+    client 9: RESERVE 1 9 -> OK HELD 1 ; CONFIRM -> (not sent)
+    client 22: RESERVE 1 22 -> OK HELD 1 ; CONFIRM -> (not sent)
+OVERSELL round 3305 seat 1: 2 clients were told they hold it
+    client 6: RESERVE 1 6 -> OK HELD 1 ; CONFIRM -> (not sent)
+    client 20: RESERVE 1 20 -> OK HELD 1 ; CONFIRM -> (not sent)
+clients=32 seats=4 rounds=5000 reserve_attempts=640000 grants=20002 (expected 20000)
+oversold_seats=2 extra_grants=2 rounds_with_oversell=2 seats_confirmed_twice=0 server_double_grants=2
+oversells_per_10k_attempts=0.03
+time=1.453 s reserve_ops_per_s=440513 mean_reserve_latency_us=39.6
+p50_latency_us=36.4 p95_latency_us=74.7 p99_latency_us=106.7
+RESULT: OVERSELL
+exit=1

@@ -1,7 +1,0 @@
-# Linux 7.0.14-linuxkit nproc=4 build=bin/window/server-lockorder
-# bin/groupgen -c 8 -n 8 -g 4 -r 10 -k 20 -w 5
-clients=8 pool=8 group=4 rounds=10 order=even up, odd down
-group_requests=1600 groups_ok=401 lock_retries=0 retries_per_group=0.00 double_grants=0
-time=0.874 s group_requests_per_s=1831 groups_ok_per_s=459
-RESULT: ok
-exit=0
