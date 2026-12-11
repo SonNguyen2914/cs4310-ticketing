@@ -130,5 +130,5 @@ The handout's proposed split, which the team can still change:
 |---|---|
 | Son Nguyen | server, seat map, oversell fixes (M1–M3) |
 | Craig Chan | client, load generators, hold timer (M4) |
-| Ashley | group reservations, deadlock and livelock fixes (M5–M7), measurement scripts |
+| Ashley Jacobson | group reservations, deadlock and livelock fixes (M5–M7), measurement scripts |
 | All three | bug demos and the analysis |
