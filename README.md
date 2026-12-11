@@ -12,7 +12,7 @@ and one or more fixed builds that pass the same test: an oversell
 just bought, a deadlock in group reservations, and a livelock in the trylock
 fix. It then measures what each fix costs.
 
-The report is [`docs/CS4310_Final_TEAMNAME.pdf`](docs/CS4310_Final_TEAMNAME.pdf)
+The report is [`docs/CS4310_Final_Racetix.pdf`](docs/CS4310_Final_Racetix.pdf)
 (IEEE conference format; source in `docs/paper/`).
 
 ```
@@ -118,7 +118,7 @@ Where each part of the report's Section V comes from:
 Then rebuild the PDF (outside the container):
 
 ```bash
-tectonic docs/paper/main.tex --outdir docs && mv docs/main.pdf docs/CS4310_Final_TEAMNAME.pdf
+tectonic docs/paper/main.tex --outdir docs && mv docs/main.pdf docs/CS4310_Final_Racetix.pdf
 ```
 
 Timing numbers depend on the machine; ours was:
