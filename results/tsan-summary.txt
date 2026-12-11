@@ -1,0 +1,12 @@
+# 2026-12-11T06:51:19Z Linux 7.0.14-linuxkit nproc=4 gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+variant    loads                  data_races  inversions other  verdict
+broken     oversell groups        19          0          0      flagged (expected)
+holdrace   hold                   0           0          0      no report (expected: see note)
+deadlock   groups                 0           3          0      flagged (expected)
+livelock   groups                 0           0          0      no report (expected: see note)
+watchdog   groups                 0           0          0      not flagged
+mutex      oversell hold groups   0           0          0      ok
+cas        oversell hold groups   0           0          0      ok
+lockorder  hold groups            0           0          0      ok
+backoff    hold groups            0           0          0      ok
+PASS: ThreadSanitizer found nothing in any fixed build

@@ -1,0 +1,21 @@
+## load: oversell   server: bin/tsan/server-mutex -n 64 -T 20 -P 1
+clients=8 seats=4 rounds=300 reserve_attempts=9600 grants=1200 (expected 1200)
+oversold_seats=0 extra_grants=0 rounds_with_oversell=0 seats_confirmed_twice=0 server_double_grants=0
+oversells_per_10k_attempts=0.00
+time=0.076 s reserve_ops_per_s=125661 mean_reserve_latency_us=28.4
+p50_latency_us=18.5 p95_latency_us=87.4 p99_latency_us=168.8
+RESULT: no oversell
+load exit=0
+## load: hold   server: bin/tsan/server-mutex -n 64 -T 20 -P 1
+clients=8 seats=16 rounds=10 hold_ms=20 confirm_delay_us=19000..22000
+holds=218 confirmed=31 confirm_too_late=187 timer_expired=187
+sold_twice=0 lost_sales=0 server_double_sales=0
+RESULT: no double sale
+load exit=0
+## load: groups   server: bin/tsan/server-mutex -n 64 -T 20 -P 1
+clients=8 pool=8 group=4 rounds=20 order=even up, odd down
+group_requests=1600 groups_ok=200 lock_retries=0 retries_per_group=0.00 double_grants=0
+time=0.014 s group_requests_per_s=114631 groups_ok_per_s=14329
+mean_ok_latency_us=23.3 mean_taken_latency_us=19.8 mean_hold_us=74.2 taken_per_grant=7.00 taken_pause_us=0
+RESULT: ok
+load exit=0

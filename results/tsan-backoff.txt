@@ -1,0 +1,13 @@
+## load: hold   server: bin/tsan/server-backoff -n 64 -T 20 -P 1
+clients=8 seats=16 rounds=10 hold_ms=20 confirm_delay_us=19000..22000
+holds=225 confirmed=38 confirm_too_late=187 timer_expired=187
+sold_twice=0 lost_sales=0 server_double_sales=0
+RESULT: no double sale
+load exit=0
+## load: groups   server: bin/tsan/server-backoff -n 64 -T 20 -P 1
+clients=8 pool=8 group=4 rounds=20 order=even up, odd down
+group_requests=1600 groups_ok=267 lock_retries=408 retries_per_group=0.26 double_grants=0
+time=0.024 s group_requests_per_s=66124 groups_ok_per_s=11034
+mean_ok_latency_us=40.4 mean_taken_latency_us=39.5 mean_hold_us=91.3 taken_per_grant=4.99 taken_pause_us=0
+RESULT: ok
+load exit=0

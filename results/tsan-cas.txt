@@ -1,0 +1,21 @@
+## load: oversell   server: bin/tsan/server-cas -n 64 -T 20 -P 1
+clients=8 seats=4 rounds=300 reserve_attempts=9600 grants=1200 (expected 1200)
+oversold_seats=0 extra_grants=0 rounds_with_oversell=0 seats_confirmed_twice=0 server_double_grants=0
+oversells_per_10k_attempts=0.00
+time=0.082 s reserve_ops_per_s=117516 mean_reserve_latency_us=32.9
+p50_latency_us=21.4 p95_latency_us=96.5 p99_latency_us=192.5
+RESULT: no oversell
+load exit=0
+## load: hold   server: bin/tsan/server-cas -n 64 -T 20 -P 1
+clients=8 seats=16 rounds=10 hold_ms=20 confirm_delay_us=19000..22000
+holds=220 confirmed=37 confirm_too_late=183 timer_expired=183
+sold_twice=0 lost_sales=0 server_double_sales=0
+RESULT: no double sale
+load exit=0
+## load: groups   server: bin/tsan/server-cas -n 64 -T 20 -P 1
+clients=8 pool=8 group=4 rounds=20 order=even up, odd down
+group_requests=1600 groups_ok=237 lock_retries=0 retries_per_group=0.00 double_grants=0
+time=0.023 s group_requests_per_s=68771 groups_ok_per_s=10187
+mean_ok_latency_us=41.9 mean_taken_latency_us=26.2 mean_hold_us=90.1 taken_per_grant=5.75 taken_pause_us=0
+RESULT: ok
+load exit=0

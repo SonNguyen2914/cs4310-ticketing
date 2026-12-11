@@ -1,0 +1,288 @@
+% CS4310 final project report. Build from the repository root:
+%     tectonic docs/paper/main.tex --outdir docs && mv docs/main.pdf docs/CS4310_Final_TEAMNAME.pdf
+% Tables in gen/ are written by bench/summarize.py, figures in ../figures/ by bench/plot.py.
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc} % Times, as in the pdfLaTeX IEEE template (tectonic defaults to another encoding)
+\usepackage{textcomp}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\lstset{basicstyle=\ttfamily\scriptsize, breaklines=true, breakatwhitespace=true,
+        columns=fullflexible, keepspaces=true, frame=single, framesep=2pt,
+        xleftmargin=3pt, xrightmargin=3pt, aboveskip=4pt, belowskip=4pt,
+        prebreak={\mbox{\tiny$\hookleftarrow$}}}
+\newcommand{\us}{\,\textmu s}
+
+\begin{document}
+
+\title{Selling Each Seat Once: Oversell, Hold-Timer and Deadlock Races in a Thread-per-Connection Ticketing Server}
+
+\author{\IEEEauthorblockN{Son Nguyen}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{California State Polytechnic University}\\
+Pomona, CA, USA \\
+EMAIL-SON@cpp.edu}
+\and
+\IEEEauthorblockN{Craig LASTNAME}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{California State Polytechnic University}\\
+Pomona, CA, USA \\
+EMAIL-CRAIG@cpp.edu}
+\and
+\IEEEauthorblockN{Ashley LASTNAME}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{California State Polytechnic University}\\
+Pomona, CA, USA \\
+EMAIL-ASHLEY@cpp.edu}}
+
+\maketitle
+
+\begin{abstract}
+A ticket sale must give each seat to exactly one of many buyers who ask in the same instant. We built a thread-per-connection TCP ticketing server in C11 whose seat map can be linked in unprotected, mutex-protected or compare-and-swap form, with a hold timer and all-or-nothing group reservations that have four deadlock fixes, and load generators that make each bug appear on demand. We ran every configuration five times on four server cores of an Apple M4 inside a Linux virtual machine. The unprotected server oversold in 15 of 15 runs when 8 to 128 clients competed for 4 seats, but in only 2 of 15 runs on 5,000 seats; the mutex and compare-and-swap versions never oversold and passed 50 of 50 stress runs of every test. Over the network the two fixes are equally fast, 374 and 378 thousand reservations per second at 128 clients with a 99th-percentile latency near 750 microseconds, because a round trip costs a thousand times more than the lock. Without the network, compare-and-swap is 3 times faster on one thread and 19 times faster on eight. For group reservations, lock ordering granted 9.7 thousand groups per second at 128 clients against 6.4 to 6.7 thousand for trylock with backoff, a global lock and claim-and-roll-back. The choice of lock matters only once the server, not the network, is the bottleneck, and the best deadlock fix is the one that makes clients wait instead of retry.
+\end{abstract}
+
+\begin{IEEEkeywords}
+compare-and-swap, deadlock, livelock, mutual exclusion, race conditions, thread-per-connection server
+\end{IEEEkeywords}
+
+\section{Introduction}
+When tickets for a popular show go on sale, tens of thousands of buyers press ``buy'' in the same second for a few thousand seats. The server must hand each seat to exactly one of them. Selling a seat twice is not a rounding error: it ends with a refund and a family turned away at the door.
+
+The problem is hard for three reasons. First, the natural code, ``if the seat is free, take it,'' is a check followed by an act, and two threads can both pass the check. Second, the window is a few nanoseconds wide, so a test that looks realistic usually passes the broken server. Third, the obvious repairs bring bugs of their own: a hold that expires can free a seat that was just paid for, and locking several seats for one party can deadlock, or livelock once the deadlock is ``fixed'' carelessly.
+
+We built a TCP ticketing server in C11 with POSIX threads, nine builds of it (five with a deliberate bug, four fixed), and load generators that make each bug appear on demand. Our contributions are:
+\begin{itemize}
+\item a seat map behind one interface with an unprotected, a mutex and a compare-and-swap (CAS) implementation, and a test that oversells the unprotected one in every run;
+\item a hold timer whose check and release are one atomic step, with the two-step version that sells a seat twice;
+\item group reservations with a reproducible deadlock, a wait-for-graph watchdog that reports it, and four fixes compared under the same load;
+\item measurements of all of these, five runs each, with the scripts and raw data in a public repository.\footnote{\url{https://github.com/SonNguyen2914/cs4310-ticketing}}
+\end{itemize}
+
+Section~II gives the background a reader needs, Section~III the design, and Section~IV the implementation. Section~V reports the failing runs and the measurements, Section~VI explains them and their limits, Section~VII places the work beside real systems, and Section~VIII concludes.
+
+\section{Background}
+\subsection{Check-Then-Act Races}
+A race condition exists when the result depends on how the operations of several threads interleave~\cite{silberschatz}. Reserving a seat reads its state and then writes it; if a second thread reads between the first thread's read and write, both see FREE and both take the seat. The classic repair is mutual exclusion: a mutex makes the read and the write one critical section, so only one thread at a time runs it.
+
+\subsection{Compare-and-Swap}
+A CAS instruction writes a new value to a word only if the word still holds an expected value, and reports whether it did, as one atomic step. Herlihy~\cite{herlihy} showed that CAS is strong enough to build any concurrent object without locks. C11 exposes it as \texttt{atomic\_compare\_exchange\_strong}. Our fix uses it directly: the expected value is ``free,'' so of two racing reservations exactly one succeeds.
+
+\subsection{Deadlock and Livelock}
+A deadlock needs four conditions at once: mutual exclusion, hold and wait, no preemption and circular wait~\cite{coffman}. Removing any one prevents it. Havender~\cite{havender} removed circular wait by acquiring resources in one fixed global order. Releasing everything when a lock is busy removes hold and wait instead, but threads that release and retry in step can repeat the same collision forever, a livelock: they are busy and make no progress. Ethernet met the same problem with colliding stations and solved it with random exponential backoff~\cite{metcalfe}, which we reuse.
+
+\section{Design}
+\subsection{Server and Protocol}
+Fig.~\ref{fig:arch} shows the components. The server accepts TCP connections and starts one detached thread per connection. A request is one text line, \texttt{RESERVE}, \texttt{CONFIRM} or \texttt{CANCEL} with a seat and a client number, or \texttt{GROUP} with up to 16 seats, and gets a one-line reply such as \texttt{OK HELD 7} or \texttt{TAKEN 7}. A seat is FREE, HELD by one client, or SOLD.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >=Stealth,
+  box/.style={draw, rounded corners=1pt, align=center, inner sep=2.5pt, minimum height=6mm},
+  impl/.style={draw, align=center, inner sep=2pt, minimum height=6mm, fill=black!6}]
+\node[box] (lg) at (0,0) {load generator\\$C$ threads, barrier};
+\node[box] (acc) at (2.55,0) {accept\\loop};
+\node[box] (conn) at (4.35,0) {connection\\thread $\times C$};
+\node[box] (audit) at (6.5,0) {audit\\counters};
+\node[box] (timer) at (1.6,-1.15) {hold timer\\thread};
+\node[box] (iface) at (4.35,-1.15) {seat map interface\\(\texttt{seatmap.h})};
+\node[impl] (b) at (0.55,-2.35) {unprotected};
+\node[impl] (m) at (2.25,-2.35) {one mutex};
+\node[impl] (c) at (3.95,-2.35) {per-seat CAS};
+\node[impl] (l) at (6.15,-2.35) {per-seat mutexes\\+ lock strategy};
+\draw[->] (lg) -- node[above]{TCP} (acc);
+\draw[->] (acc) -- (conn);
+\draw[->] (conn) -- (iface);
+\draw[->] (conn) -- (audit);
+\draw[->] (timer) -- node[above]{expire} (iface);
+\foreach \n in {b,m,c,l} \draw[->] (iface.south) -- (\n.north);
+\end{tikzpicture}
+\caption{Architecture. One server source is linked against one of four seat maps; the group builds add one of four lock strategies. The audit counters are separate atomics, so they stay correct when the seat map under test does not.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{One Interface, Several Seat Maps}
+The decision that mattered most is that every build shares the server, the protocol and the load generators, and differs only in the seat map linked in. A measured difference between two builds is therefore a difference between two synchronization choices and nothing else. The \emph{unprotected} map checks and then writes. The \emph{mutex} map wraps every operation in one lock. The \emph{CAS} map stores a seat in one 64-bit atomic word,
+\begin{equation}
+w = (\mathit{expires} \ll 32) \mid (\mathit{holder} \ll 2) \mid \mathit{state},
+\label{eq:word}
+\end{equation}
+with $w = 0$ for a free seat. Reserving is one CAS from 0 to the word in (\ref{eq:word}); because holder and deadline live in the same word, no thread can see a seat that is held but has no holder yet. A failed CAS is never retried: it means another client changed the seat, which is the answer.
+
+\subsection{Hold Timer}
+A held seat that is not confirmed in time goes back on sale. A timer thread scans the map periodically. The broken timer loads the word, decides the hold has expired, and stores FREE; a \texttt{CONFIRM} that lands between the load and the store is overwritten. The fixed timer releases with a CAS whose expected value is the exact expired word, so either the client's CAS wins and the timer's fails, or the reverse.
+
+\subsection{Group Reservations}
+A party wants several seats or none. The lock-based map gives each seat a mutex and delegates the order of acquisition to a strategy: \emph{request order} (the bug), \emph{seat-number order}, \emph{trylock, release all and retry}, and the same with random exponential backoff from 1\us{} to 1\,ms. The mutex map serves groups under its one global lock, and the CAS map claims seats one by one and rolls back on a conflict. A watchdog build wraps lock and unlock to record which thread owns each seat and which seat each thread waits for; a thread follows these edges every 500\,ms and reports a cycle seen in two scans in a row.
+
+\section{Implementation}
+The system is 2,909 lines of C11 (server, seat maps, strategies, client, four load generators, one micro-benchmark) and 886 lines of shell and Python for tests and measurements. It uses only libc, pthreads and \texttt{<stdatomic.h>}, and builds with \texttt{-Wall -Wextra} and no warnings. The implementation is available at \url{https://github.com/SonNguyen2914/cs4310-ticketing}~\cite{repo}.
+
+The Makefile compiles \texttt{server.c} once and links it against each seat map, giving \texttt{server-broken}, \texttt{-mutex}, \texttt{-cas}, \texttt{-holdrace}, \texttt{-deadlock}, \texttt{-livelock}, \texttt{-lockorder}, \texttt{-backoff} and \texttt{-watchdog}. Two more targets rebuild all of them: \texttt{make tsan} with ThreadSanitizer~\cite{tsan}, and \texttt{make window} with a 100\us{} sleep at each race point, in broken and fixed builds alike, standing in for work a real server would do there.
+
+Three things fought back. \emph{Making the bug appear}: threads started in a loop tend to run one after another, so the unprotected server looked correct. Every load generator now parks its threads on a \texttt{pthread\_barrier\_t} and releases them together each round, aimed at a few hot seats. \emph{The platform}: macOS has no barriers, so everything builds and runs in an Ubuntu container. \emph{The client}: with too few cores the load generator, not the server, set the throughput, so we pin the server and the client to disjoint cores. No fixed build busy-waits: the timer, the watchdog and the backoff loop sleep in \texttt{nanosleep}.
+
+\section{Results}
+\subsection{Setup}
+All runs used an Apple M4 Mac mini (4 performance and 6 efficiency cores, 16\,GB RAM, macOS 27.0) running Docker Desktop 29.9 with a Linux VM (kernel 7.0.14-linuxkit, aarch64, 10 vCPUs, 8\,GB), Ubuntu 24.04 and gcc 13.3 at \texttt{-O2}. The container had 8 vCPUs: the server was pinned to vCPUs 0--3 and the load generator to 4--7 with \texttt{taskset}. Clients connect over loopback TCP. Every configuration ran five times; we report the median with minimum and maximum. A run of the network workload lasts 0.05 to 7\,s (5,000 rounds on 4 seats, or one pass over 5,000 seats); the seat-map benchmark does $10^6$ operations per thread. The baseline in every experiment is the unprotected build, or for groups the single global lock.
+
+\subsection{Reproducing the Oversell Race}
+\emph{Conditions.} Thirty-two clients each hold one connection. In each of 5,000 rounds all clients pass a barrier and send \texttt{RESERVE} for seats 0 to 3, so 32 threads reach 4 seats at once. No delay is added. The unprotected build printed:
+\begin{lstlisting}
+OVERSELL round 1979 seat 1: 2 clients were told they hold it
+    client 9: RESERVE 1 9 -> OK HELD 1 ; CONFIRM -> (not sent)
+    client 22: RESERVE 1 22 -> OK HELD 1 ; CONFIRM -> (not sent)
+OVERSELL round 3305 seat 1: 2 clients were told they hold it
+    client 6: RESERVE 1 6 -> OK HELD 1 ; CONFIRM -> (not sent)
+    client 20: RESERVE 1 20 -> OK HELD 1 ; CONFIRM -> (not sent)
+clients=32 seats=4 rounds=5000 reserve_attempts=640000 grants=20002 (expected 20000)
+oversold_seats=2 extra_grants=2 rounds_with_oversell=2 seats_confirmed_twice=0 server_double_grants=2
+RESULT: OVERSELL
+\end{lstlisting}
+\emph{How often.} That run lost 2 of 640,000 attempts. In the measurement runs of Table~\ref{tab:oversell} the unprotected build oversold in 15 of 15 runs. On 5,000 seats, where clients spread out, it oversold in 2 of 15 runs, and in the 50,000-buyer scenario in 0 of 5. With the 100\us{} window it oversold in every run of every test.
+
+\emph{Mechanism.} Both threads evaluate \texttt{state == FREE} before either writes \texttt{state = HELD}. \emph{The same run after the fix} (CAS build; the mutex build prints the same result):
+\begin{lstlisting}
+clients=32 seats=4 rounds=5000 reserve_attempts=640000 grants=20000 (expected 20000)
+oversold_seats=0 extra_grants=0 rounds_with_oversell=0 seats_confirmed_twice=0 server_double_grants=0
+RESULT: no oversell
+\end{lstlisting}
+
+\subsection{Throughput and Latency Over the Network}
+We measured reservations per second, oversells per 10,000 attempts and the latency of each \texttt{RESERVE} round trip for the three seat maps at 8, 32 and 128 clients on 4 hot seats. Table~\ref{tab:oversell} shows the result. The mutex and CAS builds never oversold, and the three seat maps are indistinguishable in speed: their medians differ by about 3\% at most, inside the run-to-run range, and their latency percentiles agree within 30\us. From 8 to 128 clients throughput grows 2.7 times and p99 latency 7 times. Oversells per attempt fall as clients are added, which we did not expect.
+
+\begin{table}[t]
+\caption{Reservations Over TCP, 4 Hot Seats, 5 Runs}
+\label{tab:oversell}
+\centering
+\setlength{\tabcolsep}{1.7pt}
+\begin{tabular}{rlrrrrrrr}
+\hline
+ & & \multicolumn{2}{c}{Throughput (k/s)} & Oversells & Runs & \multicolumn{3}{c}{Latency (\textmu s)} \\
+Clients & Seat map & med. & min--max & per $10^4$ & failed & p50 & p95 & p99 \\
+\hline
+\input{gen/tab_oversell.tex}
+\end{tabular}
+\end{table}
+
+\subsection{The Seat Map Alone}
+To remove the network we called the seat map directly: each thread reserves and cancels seats $10^6$ times, on 5,000 seats and on 4 hot seats, with 1 to 8 threads on the server's four vCPUs. Fig.~\ref{fig:seatbench} shows throughput against thread count. With one thread the mutex map does 78.5\,M operations per second and CAS 244.3\,M, a factor of 3.1. With two threads the mutex falls to 15.6\,M and keeps falling to 11.1\,M at eight, while CAS stays between 154 and 232\,M, 19 times the mutex at eight threads. On 4 hot seats CAS drops to 50--69\,M, still 3 to 4 times the mutex.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/fig_seatbench.pdf}
+\caption{Seat map alone: throughput against thread count, median of 5 runs, bars from minimum to maximum. The unprotected line is the baseline and loses updates. Generated by \texttt{bench/measure.sh}, plotted by \texttt{bench/plot.py}.}
+\label{fig:seatbench}
+\end{figure}
+
+\subsection{Hold Timer}
+Sixteen clients reserve 16 seats with a 20\,ms hold and confirm 19 to 22\,ms later, so confirmations and expiries collide. With the race-window build the two-step timer printed 62 lines like the first one below, then its totals:
+\begin{lstlisting}
+LOST SALE round 0 seat 2: told 'OK SOLD' to client(s) 9; seat now: FREE holder 0
+holds=895 confirmed=436 confirm_too_late=459 timer_expired=537
+sold_twice=16 lost_sales=62 server_double_sales=16
+RESULT: HOLD-TIMER RACE (sold seat went back on sale)
+\end{lstlisting}
+and the CAS timer, under the same load:
+\begin{lstlisting}
+holds=884 confirmed=387 confirm_too_late=497 timer_expired=497
+sold_twice=0 lost_sales=0 server_double_sales=0
+RESULT: no double sale
+\end{lstlisting}
+The two-step timer failed in every window run. Without the window it did not fail in this session: 0 seats sold twice in 3 runs of 200 rounds (1,236 confirmations), so the natural race is rarer than we can measure here. ThreadSanitizer does not report it either (Section~V-G).
+
+\subsection{Deadlock, Livelock and the Group Fixes}
+Clients ask for groups of 4 from a 16-seat pool, half listing seats in ascending and half in descending order. With request-order locking and no added delay the server stopped answering within a few rounds. It then used 0 CPU ticks over 2\,s with every connection thread asleep in \texttt{futex\_do\_wait}, and gdb showed the cycle:
+\begin{lstlisting}
+group (request order): {6, 5, 2, 1}
+locked so far / waiting on index: 3  -> waiting for seat 1
+group (request order): {7, 6, 4, 1}
+locked so far / waiting on index: 1  -> waiting for seat 6
+\end{lstlisting}
+The watchdog build reported such a cycle by itself:
+\begin{lstlisting}
+WATCHDOG: deadlock, 2 threads in a cycle:
+  thread LWP 78 holds seat 5, waits for seat 2 (held by LWP 84)
+  thread LWP 84 holds seat 2, waits for seat 5 (held by LWP 78)
+\end{lstlisting}
+Fig.~\ref{fig:groups} compares the fixes by groups granted per second. At 8 and 32 clients all fixes grant 9.5 to 11.3 thousand groups per second and their ranges overlap. At 128 clients lock ordering grants 9.7 thousand and the other three 6.4 to 6.7 thousand. Trylock without backoff, the livelock build, kept up in the runs that finished, but 1 of its 5 runs at 128 clients never finished. With the race window it never finishes: the server burned 589 of 800 possible CPU ticks in 2\,s, counted 40 million retries per second and completed no request, where the backoff build finished the same load with 10.6 retries per request.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{../figures/fig_groups.pdf}
+\caption{Group reservations: groups granted per second, median of 5 runs, bars from minimum to maximum; only runs that finished are drawn. Generated by \texttt{bench/measure.sh}, plotted by \texttt{bench/plot.py}.}
+\label{fig:groups}
+\end{figure}
+
+To test why lock ordering leads at 128 clients we made a refused client pause before asking again. Table~\ref{tab:pause} shows the result. With no pause the other fixes refuse 55 requests for each granted group against 19 for lock ordering, and a granted group keeps its seats for 515 to 537\us{} against 328. A 200\us{} pause brings all four fixes to 9.1--9.4 thousand groups per second.
+
+\begin{table}[t]
+\caption{Group Reservations at 128 Clients With a Client Pause After a Refusal, 5 Runs}
+\label{tab:pause}
+\centering
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{rlrrrr}
+\hline
+Pause & & \multicolumn{2}{c}{Granted (k/s)} & Refused & Seats held \\
+(\textmu s) & Fix & median & min--max & per grant & (\textmu s) \\
+\hline
+\input{gen/tab_pause.tex}
+\end{tabular}
+\end{table}
+
+\subsection{Correctness Under Stress}
+We ran every fixed build through every test that applies to it 50 times, each on a freshly started server, with and without the race window, and also ran the assignment's scenario of 50,000 buyers for 5,000 seats. Table~\ref{tab:stress} and Table~\ref{tab:rush} show the results. No fixed build failed any of its 1,100 runs. With 50,000 buyers every build finishes in 0.61 to 0.64\,s without the window; with it the unprotected build issued 5,025 tickets for 5,000 seats, and the mutex build needed 1.74\,s against 0.62\,s for CAS. ThreadSanitizer reported 19 data races in the unprotected build and 3 lock-order inversions in the request-order build, none in any fixed build, and none in the two-step timer or the no-backoff trylock.
+
+\begin{table}[t]
+\caption{Correctness Tests of the Fixed Builds: Runs Passed of 50}
+\label{tab:stress}
+\centering
+\begin{tabular}{llrr}
+\hline
+Test & Build & No delay & 100\,\textmu s window \\
+\hline
+\input{gen/tab_stress.tex}
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{50,000 Buyers, 5,000 Seats, 128 Connections, 5 Runs}
+\label{tab:rush}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{rlrrrr}
+\hline
+Window & & \multicolumn{2}{c}{Time (s)} & Tickets & Runs \\
+(\textmu s) & Seat map & median & min--max & (median) & oversold \\
+\hline
+\input{gen/tab_rush.tex}
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+\emph{Fewer oversells with more clients.} Only the first requests for a seat in a round can race: they must arrive before HELD is written, a gap of a few nanoseconds between a load and a store. Every later request sees HELD and only adds to the denominator. Sixteen times the clients means sixteen times the attempts but no more first arrivals, and with four server vCPUs at most four threads run at one instant.
+
+\emph{The realistic test passes the broken server.} On 5,000 seats two threads seldom reach the same seat in the same few nanoseconds, so the unprotected build passed 13 of 15 runs and all 5 runs of the assignment's own scenario. The race needs two server threads running at once on one seat, which is what the barrier and the hot seats provide.
+
+\emph{Mutex and CAS tie over the network, not in memory.} A request costs a TCP round trip between cores, 33 to 138\us{} at the median; the lock or the CAS costs tens of nanoseconds, three orders of magnitude less. Without the round trip, every mutex operation writes the one lock word, so its cache line moves between cores on every operation, and a thread that finds the lock taken sleeps in the kernel on a futex and must be woken~\cite{futex}. More threads add waiting, not work, so throughput falls. CAS on different seats writes different words. On 4 hot seats the four 8-byte words share one 64-byte cache line and CAS pays for the bouncing line too, but never for a sleep. The same effect shows end to end once the critical section does work: 100\us{} inside the one lock serializes 50,000 buyers (1.74\,s), while CAS runs different seats in parallel (0.62\,s). We would ship CAS: it is never slower, it scales, and it makes the hold timer correct with no extra lock. The mutex is easier to review.
+
+\emph{Lock ordering leads at 128 clients.} It is the only fix that makes a client wait inside the server. The others answer \texttt{TAKEN GROUP} at once and the client asks again, 55 times per grant; the winner's \texttt{CANCEL} requests queue behind those refusals on four vCPUs, so its seats stay held 60\% longer and fewer groups fit in a second. A 200\us{} pause removes the flood and the lead. We would ship lock ordering: no retries by construction, no tuning constant, no livelock.
+
+\emph{Limitations.} All numbers come from one VM on one machine. The VM does not say whether a vCPU is a performance or an efficiency core, and hardware counters are not available in it, so the cache-line and futex explanations rest on the code and the literature, not on \texttt{perf stat}. We did not isolate why CAS dips at two threads on 5,000 seats. Clients use loopback and are closed-loop, sending the next request only after a reply, so latency under open arrivals would be worse. The race-window build proves that a race exists, not how often it happens; the natural hold-timer race did not occur in this session, and the natural livelock occurred once. With another month we would add an open-loop load generator, measure on bare-metal Linux with \texttt{perf}, pad each seat to its own cache line, and give the watchdog a recovery step.
+
+\section{Related Work}
+\emph{PostgreSQL} solves the same seat problem with row locks: a transaction that locks rows in a different order from another can deadlock, and the server runs a wait-for-graph check after a timeout and aborts one transaction~\cite{pglock}. Our watchdog is that detector without the recovery; our lock-ordering fix is the prevention its manual recommends. \emph{Linux lockdep}~\cite{lockdep} goes further than our watchdog: it records the order in which lock classes are ever taken and reports an inversion even if the deadlock never happens, where ours reports only a cycle that exists. \emph{ThreadSanitizer}~\cite{tsan} and its lockset ancestor \emph{Eraser}~\cite{eraser} find data races dynamically; we used the former as a second opinion and found its limit, since two of our bugs are not data races. \emph{RacerX}~\cite{racerx} finds races and deadlocks statically in whole kernels; we instead make each bug happen and capture it. Finally, the mutex we measure is built on the \emph{futex}~\cite{futex}, whose slow path, sleeping in the kernel, is the cost our micro-benchmark exposes.
+
+\section{Conclusion}
+We built a ticketing server in which one interface hides an unprotected, a mutex and a CAS seat map, and made each of four concurrency bugs fail on demand. The unprotected map oversold in 15 of 15 runs on hot seats; no fixed build failed in 1,100 stress runs. Over TCP mutex and CAS perform the same, within 3\% at 374 to 378 thousand reservations per second; in memory CAS is 3 to 19 times faster. Lock ordering was the best deadlock fix, 9.7 against 6.4 to 6.7 thousand groups per second at 128 clients, because it makes clients wait instead of retry.
+
+\section*{Use of Generative AI}
+We used Claude Code (Anthropic) throughout this project. It wrote and tested much of the C code, the test and measurement scripts and the web demo under our direction, ran the measurements in the container, and drafted this report. The team set the scope, chose which fixes and experiments to include, changed the design where the first version did not show a bug reliably, and checked the claims in this report against the raw data in the repository. Commits it helped with carry a \texttt{Co-Authored-By} trailer in the repository.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

@@ -118,7 +118,7 @@ Where each part of the report's Section V comes from:
 Then rebuild the PDF (outside the container):
 
 ```bash
-tectonic docs/paper/main.tex --outdir docs
+tectonic docs/paper/main.tex --outdir docs && mv docs/main.pdf docs/CS4310_Final_TEAMNAME.pdf
 ```
 
 Timing numbers depend on the machine; ours was:
